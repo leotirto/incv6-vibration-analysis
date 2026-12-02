@@ -122,7 +122,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Moving and set-down use cumulative motion. Seated wells stay fixed, with small bead oscillation around the initial layout. Illustrative patterns use the listed model spacing and appear only when a fully contained FFT window exceeds the mode threshold with at least 6 dB of local prominence.</figcaption>
+<figcaption id="replayWellCaption">Moving and set-down replay cumulative bead motion from the selected range. Seated wells stay fixed, with small bead oscillations around the initial layout. Seated pattern illustrations use the listed model spacing and require a fully contained FFT window above the mode threshold with at least 6 dB of local prominence.</figcaption>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -157,7 +157,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <button id="replayNext" type="button">Forward 1 s</button>
 <label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
 </div>
-<p class="fine">Playback holds the last frame. Pattern shapes and their on-screen buildup illustrate the screening results. The qualifying windows overlap and do not count robot cycles. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The model uses a fixed reference and illustrative drag and motion scaling. Its paths and clustering are not predictions of actual bead motion or cell patterns.</p>
+<p class="fine">Playback holds the last frame. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The replay uses a fixed acceleration reference, illustrative drag, and motion scaling.</p>
 </div>
 </article></section>
 
@@ -1098,7 +1098,7 @@ const replaySegment=by('replaySegment');
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
   motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
-  frameAt:0, fromSample:0, screenWindow:null, pattern:null, transport:null
+  frameAt:0, fromSample:0, screenWindow:null, pattern:null
 };
 function createReplayMotion(raw,rate,origin){
   const count=245;
@@ -1429,37 +1429,12 @@ function modePassed(windowIndex,column){
 function peakRatio(windowIndex,{mode,column}){
   return rangeAmplitude.getFloat32((windowIndex*M.length+column)*4,true)/mode[5];
 }
-function transportBands(plate,lastComplete){
-  const key=[plate,replayState.first,replayState.last].join('|');
-  if(replayState.transport?.key!==key){
-    const length=D.length||Math.round(8*replayRate);
-    const first=W.findIndex(w=>w[0]-Math.floor(length/2)>=replayState.first);
-    let best=null;
-    for(const candidate of modesForReplay(plate,70)){
-      let count=0,totalRatio=0;
-      for(let i=first;i>=0&&i<=lastComplete;i++){
-        if(modePassed(i,candidate.column)){
-          count++;
-          totalRatio+=peakRatio(i,candidate);
-        }
-      }
-      if(count&&(!best||count>best.count||(count===best.count&&totalRatio>best.totalRatio))){
-        best={...candidate,count,totalRatio};
-      }
-    }
-    const updates=[];
-    if(best){
-      for(let i=first;i<=lastComplete;i++) if(modePassed(i,best.column)) updates.push(i);
-    }
-    replayState.transport={key,best,updates};
-  }
-  return replayState.transport;
-}
 function showReplayModelFlags(){
   const segment=replaySegment.value,plate=replayPlate.value;
   const oneWell=plate.startsWith('1 Well'),sixWell=plate.startsWith('6 Well');
-  const transport=segment==='moving'&&oneWell;
-  const index=segment==='seated'||transport?completedReplaySpectrum(replayState.sample):-1;
+  const transportReference=segment==='moving'&&oneWell;
+  const seatedRingReference=segment==='seated'&&sixWell;
+  const index=segment==='seated'?completedReplaySpectrum(replayState.sample):-1;
   const key=[segment,plate,index,replayState.first,replayState.last].join('|');
   if(replayState.screenWindow===key) return;
   replayState.screenWindow=key;
@@ -1468,13 +1443,13 @@ function showReplayModelFlags(){
   by('replayModeHeading').textContent=replaySegments[segment].heading;
   table.hidden=true;
   patternNote.hidden=true;
-  trial.hidden=!transport&&!(segment==='seated'&&sixWell);
-  if(transport){
-    trial.textContent='In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The selected recording may represent a different run. The count of 20 does not set a frequency or an onset threshold.';
-  }else if(segment==='seated'&&sixWell){
+  trial.hidden=!transportReference&&!seatedRingReference;
+  if(transportReference){
+    trial.textContent='In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The driving frequency and the cycle when bands first appeared are unknown.';
+  }else if(seatedRingReference){
     trial.textContent='Observed reference: concentric rings in a seated circular well driven at about 17 Hz. Replay screening uses the 6-well model target at 16.9 Hz.';
   }
-  if(segment==='moving'&&!transport){note.textContent=replaySegments.moving.note;return;}
+  if(segment==='moving'){note.textContent=replaySegments.moving.note;return;}
   if(segment==='setdown'){note.textContent=setdownSummary();return;}
   if(index<0){
     note.textContent=completedReplaySpectrum(replayState.last)<0
@@ -1490,20 +1465,6 @@ function showReplayModelFlags(){
   note.textContent='Completed FFT centered at '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
   rows('replayModeRows',flagged.slice(0,3).map(c=>{const m=c.mode;return row([m[1],fmt(m[2],1)+' Hz',fmt(peakRatio(index,c),2)+'×',fmt(m[3],2)+' mm']);}));
   table.hidden=count===0;
-  if(transport){
-    const {best,updates}=transportBands(plate,completedReplaySpectrum(replayState.last));
-    const completed=updates.findIndex(i=>i>index);
-    const qualifying=completed===-1?updates.length:completed;
-    patternNote.hidden=false;
-    if(!qualifying){
-      patternNote.textContent=best?'Bands off. The leading candidate for this range has not qualified in a completed window yet.':'Bands off. No 1-well mode passed both checks in a fully contained window.';
-      return;
-    }
-    const m=best.mode;
-    replayState.pattern={shape:'bands',mode:m,strength:1-Math.exp(-qualifying/2.5)};
-    patternNote.textContent='Illustrative lengthwise bands · mode '+m[1]+' at '+fmt(m[2],1)+' Hz · '+fmt(m[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.')+' Bands build in the drawing as qualifying windows accumulate.';
-    return;
-  }
   if(oneWell||sixWell){
     const candidate=oneWell?flagged[0]:flagged.find(c=>Math.abs(c.mode[2]-16.9)<.001);
     patternNote.hidden=false;
@@ -1512,7 +1473,7 @@ function showReplayModelFlags(){
       return;
     }
     const mode=candidate.mode,shape=oneWell?'grid':'rings';
-    replayState.pattern={shape,mode,strength:1};
+    replayState.pattern={shape,mode};
     patternNote.textContent='Illustrative '+shape+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(peakRatio(index,candidate),2)+'× the model threshold.';
   }
 }
@@ -1565,7 +1526,7 @@ function drawReplayWell(){
   ctx.save();outline();ctx.clip();
   if(pattern){
     ctx.strokeStyle='#75cabb';
-    ctx.globalAlpha=.27*pattern.strength;
+    ctx.globalAlpha=.27;
     ctx.lineWidth=1;
     ctx.beginPath();
     if(shape==='grid'){
@@ -1599,9 +1560,6 @@ function drawReplayWell(){
     if(shape==='grid'){
       px=bandCoordinate(initialX*halfWidth,limitX);
       py=bandCoordinate(initialY*halfHeight,limitY);
-    }else if(shape==='bands'){
-      px+=(initialX*halfWidth-px)*pattern.strength*.75;
-      py+=(bandCoordinate(initialY*halfHeight,limitY)-py)*pattern.strength;
     }else if(shape==='rings'){
       const r=halfHeight*Math.sqrt(radiusSq);
       if(r>0){
