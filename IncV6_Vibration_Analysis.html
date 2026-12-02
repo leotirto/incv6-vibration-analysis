@@ -9,7 +9,7 @@
 .replay-figure{margin:0}.replay-figure canvas{height:280px;background:#122a38;border-radius:10px}
 .replay-readout{min-width:0;border:1px solid var(--edge);border-radius:10px;padding:13px;background:#fafbf9}
 .replay-readout h3{font-size:.95rem;margin:12px 0 3px}
-#replayGridNote{margin-top:6px;color:#096855;font-weight:650}
+#replayTrialNote{margin-top:6px}#replayGridNote{margin-top:6px;color:#096855;font-weight:650}
 .replay-measures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0}
 .replay-measures div{background:#edf5f1;border-radius:7px;padding:7px 8px}
 .replay-measures dt{font-size:.78rem;color:var(--sub)}
@@ -122,7 +122,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Sensor X/Y drive cumulative motion. The seated 1-well grid uses spacing from the model file. It appears when a fully contained FFT window has completed and a mode exceeds its listed acceleration threshold with at least 6 dB of local prominence. The grid geometry is illustrative.</figcaption>
+<figcaption id="replayWellCaption">Moving and set-down use cumulative motion. Seated wells stay fixed, with small bead oscillation around the initial layout. Illustrative patterns use the listed model spacing and appear only when a fully contained FFT window exceeds the mode threshold with at least 6 dB of local prominence.</figcaption>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -134,6 +134,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <p class="mono fine" id="replayTime"></p>
 <h3 id="replayModeHeading">Moving / robot transport</h3>
 <p class="fine" id="replayModeNote"></p>
+<p class="fine" id="replayTrialNote" hidden></p>
 <p class="fine" id="replayGridNote" hidden></p>
 <div id="replayModeTable" class="scroll" hidden><table>
 <thead><tr><th scope="col">Mode</th><th scope="col">Target</th><th scope="col">Peak / threshold</th><th scope="col">Spacing</th></tr></thead>
@@ -156,7 +157,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <button id="replayNext" type="button">Forward 1 s</button>
 <label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
 </div>
-<p class="fine">Playback holds the accumulated result at the end. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The model uses a fixed reference and illustrative drag and motion scaling. Its paths and clustering are not predictions of actual bead motion or cell patterns.</p>
+<p class="fine">Playback holds the last frame. Pattern shapes and their on-screen buildup illustrate the screening results. The qualifying windows overlap and do not count robot cycles. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The model uses a fixed reference and illustrative drag and motion scaling. Its paths and clustering are not predictions of actual bead motion or cell patterns.</p>
 </div>
 </article></section>
 
@@ -1097,7 +1098,7 @@ const replaySegment=by('replaySegment');
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
   motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
-  frameAt:0, fromSample:0, screenWindow:null, gridMode:null
+  frameAt:0, fromSample:0, screenWindow:null, pattern:null, transport:null
 };
 function createReplayMotion(raw,rate,origin){
   const count=245;
@@ -1216,7 +1217,7 @@ function createReplayMotion(raw,rate,origin){
       draw(projected[0],projected[1],initial[j],initial[j+1]);
     }
   }
-  return {width,advance,save,restore,drawPositions,index:()=>index,z:()=>-velocity[2]/dragTime};
+  return {width,advance,save,restore,drawPositions,index:()=>index,z:()=>-velocity[2]/dragTime,plane:()=>[-velocity[0]/dragTime,-velocity[1]/dragTime]};
 }
 function checkpointReplayMotion(raw,rate,first,last){
   const motion=createReplayMotion(raw,rate,first);
@@ -1392,7 +1393,7 @@ const replaySegments={
   setdown:{heading:'Set-down · nest contact'},
   seated:{heading:'Seated · vibration screening'}
 };
-function seatedSpectrumAt(sample){
+function completedReplaySpectrum(sample){
   const length=D.length||Math.round(8*replayRate);
   const afterCenter=length-1-Math.floor(length/2);
   let low=0,high=W.length;
@@ -1415,47 +1416,105 @@ function setdownSummary(){
   }
   return 'Peak acceleration relative to the recording reference was '+fmt(Math.sqrt(max),3)+' m/s² at '+replayClock(at)+' recorder time. This includes any change in sensor orientation relative to the fixed reference.';
 }
+function modesForReplay(plate,maxHz=Infinity){
+  const candidates=[];
+  M.forEach((mode,column)=>{
+    if(mode[0]===plate&&mode[2]<=maxHz) candidates.push({mode,column});
+  });
+  return candidates;
+}
+function modePassed(windowIndex,column){
+  return rangeFlags.charCodeAt(windowIndex*M.length+column)===3;
+}
+function peakRatio(windowIndex,{mode,column}){
+  return rangeAmplitude.getFloat32((windowIndex*M.length+column)*4,true)/mode[5];
+}
+function transportBands(plate,lastComplete){
+  const key=[plate,replayState.first,replayState.last].join('|');
+  if(replayState.transport?.key!==key){
+    const length=D.length||Math.round(8*replayRate);
+    const first=W.findIndex(w=>w[0]-Math.floor(length/2)>=replayState.first);
+    let best=null;
+    for(const candidate of modesForReplay(plate,70)){
+      let count=0,totalRatio=0;
+      for(let i=first;i>=0&&i<=lastComplete;i++){
+        if(modePassed(i,candidate.column)){
+          count++;
+          totalRatio+=peakRatio(i,candidate);
+        }
+      }
+      if(count&&(!best||count>best.count||(count===best.count&&totalRatio>best.totalRatio))){
+        best={...candidate,count,totalRatio};
+      }
+    }
+    const updates=[];
+    if(best){
+      for(let i=first;i<=lastComplete;i++) if(modePassed(i,best.column)) updates.push(i);
+    }
+    replayState.transport={key,best,updates};
+  }
+  return replayState.transport;
+}
 function showReplayModelFlags(){
   const segment=replaySegment.value,plate=replayPlate.value;
-  const tested=/^(1|6) Well/.test(plate), oneWell=plate.startsWith('1 Well');
-  const index=segment==='seated'?seatedSpectrumAt(replayState.sample):-1;
+  const oneWell=plate.startsWith('1 Well'),sixWell=plate.startsWith('6 Well');
+  const transport=segment==='moving'&&oneWell;
+  const index=segment==='seated'||transport?completedReplaySpectrum(replayState.sample):-1;
   const key=[segment,plate,index,replayState.first,replayState.last].join('|');
   if(replayState.screenWindow===key) return;
   replayState.screenWindow=key;
-  replayState.gridMode=null;
-  const note=by('replayModeNote'),table=by('replayModeTable'),gridNote=by('replayGridNote');
+  replayState.pattern=null;
+  const note=by('replayModeNote'),table=by('replayModeTable'),patternNote=by('replayGridNote'),trial=by('replayTrialNote');
   by('replayModeHeading').textContent=replaySegments[segment].heading;
   table.hidden=true;
-  gridNote.hidden=true;
-  if(segment==='moving'){note.textContent=replaySegments.moving.note;return;}
+  patternNote.hidden=true;
+  trial.hidden=!transport&&!(segment==='seated'&&sixWell);
+  if(transport){
+    trial.textContent='In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The selected recording may represent a different run. The count of 20 does not set a frequency or an onset threshold.';
+  }else if(segment==='seated'&&sixWell){
+    trial.textContent='Observed reference: concentric rings in a seated circular well driven at about 17 Hz. Replay screening uses the 6-well model target at 16.9 Hz.';
+  }
+  if(segment==='moving'&&!transport){note.textContent=replaySegments.moving.note;return;}
   if(segment==='setdown'){note.textContent=setdownSummary();return;}
   if(index<0){
-    note.textContent=seatedSpectrumAt(replayState.last)<0
-      ?'No fully contained FFT window in this range. Choose at least 8 seconds of seated data.'
+    note.textContent=completedReplaySpectrum(replayState.last)<0
+      ?'No fully contained FFT window in this range. Choose at least 8 seconds of data from this segment.'
       :'Waiting for the first fully contained FFT window to finish. The beads start in their initial layout.';
     return;
   }
-  const flagged=[];
-  M.forEach((m,j)=>{
-    if(m[0]!==plate||(tested&&m[2]>70)) return;
-    const k=index*M.length+j;
-    if(rangeFlags.charCodeAt(k)===3) flagged.push([m,rangeAmplitude.getFloat32(k*4,true)/m[5]]);
-  });
-  flagged.sort((a,b)=>b[1]-a[1]);
-  const coverage=tested?'Screening up to 70 Hz, following the speaker test.':'All resolvable modes for this labware.';
+  const tested=oneWell||sixWell;
+  const flagged=modesForReplay(plate,tested?70:Infinity).filter(c=>modePassed(index,c.column));
+  flagged.sort((a,b)=>peakRatio(index,b)-peakRatio(index,a));
   const count=flagged.length;
+  const coverage=tested?'Screening targets up to 70 Hz.':'All resolvable modes for this labware.';
   note.textContent='Completed FFT centered at '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
-  rows('replayModeRows',flagged.slice(0,3).map(([m,ratio])=>row([m[1],fmt(m[2],1)+' Hz',fmt(ratio,2)+'×',fmt(m[3],2)+' mm'])));
+  rows('replayModeRows',flagged.slice(0,3).map(c=>{const m=c.mode;return row([m[1],fmt(m[2],1)+' Hz',fmt(peakRatio(index,c),2)+'×',fmt(m[3],2)+' mm']);}));
   table.hidden=count===0;
-  if(!oneWell) return;
-  gridNote.hidden=false;
-  if(!count){
-    gridNote.textContent='Grid off. No eligible 1-well mode passed both checks in this window.';
+  if(transport){
+    const {best,updates}=transportBands(plate,completedReplaySpectrum(replayState.last));
+    const completed=updates.findIndex(i=>i>index);
+    const qualifying=completed===-1?updates.length:completed;
+    patternNote.hidden=false;
+    if(!qualifying){
+      patternNote.textContent=best?'Bands off. The leading candidate for this range has not qualified in a completed window yet.':'Bands off. No 1-well mode passed both checks in a fully contained window.';
+      return;
+    }
+    const m=best.mode;
+    replayState.pattern={shape:'bands',mode:m,strength:1-Math.exp(-qualifying/2.5)};
+    patternNote.textContent='Illustrative lengthwise bands · mode '+m[1]+' at '+fmt(m[2],1)+' Hz · '+fmt(m[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.')+' Bands build in the drawing as qualifying windows accumulate.';
     return;
   }
-  const [mode,ratio]=flagged[0];
-  replayState.gridMode=mode;
-  gridNote.textContent='Illustrative grid · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(ratio,2)+'× the model threshold.';
+  if(oneWell||sixWell){
+    const candidate=oneWell?flagged[0]:flagged.find(c=>Math.abs(c.mode[2]-16.9)<.001);
+    patternNote.hidden=false;
+    if(!candidate){
+      patternNote.textContent=oneWell?'Grid off. No eligible 1-well mode passed both checks in this window.':'Rings off. The 16.9 Hz reference mode did not pass both screening checks in this window.';
+      return;
+    }
+    const mode=candidate.mode,shape=oneWell?'grid':'rings';
+    replayState.pattern={shape,mode,strength:1};
+    patternNote.textContent='Illustrative '+shape+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(peakRatio(index,candidate),2)+'× the model threshold.';
+  }
 }
 
 function drawReplay(){
@@ -1488,36 +1547,69 @@ function drawReplayWell(){
   outline();ctx.fillStyle=gradient;ctx.fill();
   ctx.strokeStyle=z<0?'#a1bfdb':'#a4e5d4';
   ctx.globalAlpha=.42+.54*Math.abs(z);ctx.lineWidth=1.5+3*Math.abs(z);ctx.stroke();ctx.globalAlpha=1;
-  const mode=replayState.gridMode;
-  const pitch=mode?2*halfHeight*mode[3]/Math.max(24,mode[3]*2.6):0;
+  const pattern=replayState.pattern;
+  const shape=pattern?.shape||'none';
+  const spacing=pattern?.mode[3]||0;
+  const pitch=pattern?2*halfHeight*spacing/Math.max(24,spacing*(shape==='rings'?4.6:2.6)):0;
   const limitX=pitch?Math.floor((halfWidth-5)/pitch):0;
   const limitY=pitch?Math.floor((halfHeight-5)/pitch):0;
-  el.dataset.grid=pitch?'on':'off';
-  el.setAttribute('aria-label',pitch
-    ?'Illustrative seated 1-well bead grid with '+fmt(mode[3],2)+' millimeter modeled spacing'
-    :'Illustrative bead motion driven by recorded acceleration');
+  const seated=replaySegment.value==='seated';
+  const [responseX,responseY]=replayState.motion.plane();
+  const driftX=-.035*Math.tanh(gain*responseX/2);
+  const driftY=.035*Math.tanh(gain*responseY/2);
+  el.dataset.pattern=shape;
+  el.dataset.grid=shape==='grid'?'on':'off';
+  el.setAttribute('aria-label',pattern
+    ?'Illustrative bead '+shape+' with '+fmt(spacing,2)+' millimeter modeled spacing'
+    :seated?'Illustrative small bead motion in a seated well':'Illustrative bead motion driven by recorded acceleration');
   ctx.save();outline();ctx.clip();
-  if(pitch){
-    ctx.strokeStyle='#75cabb55';
+  if(pattern){
+    ctx.strokeStyle='#75cabb';
+    ctx.globalAlpha=.27*pattern.strength;
     ctx.lineWidth=1;
     ctx.beginPath();
-    for(let i=-limitX;i<=limitX;i++){
-      ctx.moveTo(i*pitch,-halfHeight);ctx.lineTo(i*pitch,halfHeight);
+    if(shape==='grid'){
+      for(let i=-limitX;i<=limitX;i++){
+        ctx.moveTo(i*pitch,-halfHeight);ctx.lineTo(i*pitch,halfHeight);
+      }
     }
-    for(let i=-limitY;i<=limitY;i++){
-      ctx.moveTo(-halfWidth,i*pitch);ctx.lineTo(halfWidth,i*pitch);
+    if(shape==='rings'){
+      for(let i=1;i<=limitY;i++){
+        ctx.moveTo(i*pitch,0);
+        ctx.arc(0,0,i*pitch,0,2*Math.PI);
+      }
+    }else{
+      for(let i=-limitY;i<=limitY;i++){
+        ctx.moveTo(-halfWidth,i*pitch);ctx.lineTo(halfWidth,i*pitch);
+      }
     }
     ctx.stroke();
+    ctx.globalAlpha=1;
   }
   ctx.fillStyle='#a8e9db';
   ctx.beginPath();
-  function gridCoordinate(value,limit){
+  function bandCoordinate(value,limit){
     const target=pitch*Math.max(-limit,Math.min(limit,Math.round(value/pitch)));
     return target+Math.max(-pitch*.11,Math.min(pitch*.11,(value-target)*.18));
   }
   replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>{
-    const px=pitch?gridCoordinate(initialX*halfWidth,limitX):x*halfWidth;
-    const py=pitch?gridCoordinate(initialY*halfHeight,limitY):y*halfHeight;
+    const radiusSq=circular?initialX*initialX+initialY*initialY:Math.max(Math.abs(initialX),Math.abs(initialY))**2;
+    let px=(seated?initialX+driftX*(1-radiusSq):x)*halfWidth;
+    let py=(seated?initialY+driftY*(1-radiusSq):y)*halfHeight;
+    if(shape==='grid'){
+      px=bandCoordinate(initialX*halfWidth,limitX);
+      py=bandCoordinate(initialY*halfHeight,limitY);
+    }else if(shape==='bands'){
+      px+=(initialX*halfWidth-px)*pattern.strength*.75;
+      py+=(bandCoordinate(initialY*halfHeight,limitY)-py)*pattern.strength;
+    }else if(shape==='rings'){
+      const r=halfHeight*Math.sqrt(radiusSq);
+      if(r>0){
+        const ring=bandCoordinate(r,limitY);
+        px=initialX*halfWidth*ring/r;
+        py=initialY*halfHeight*ring/r;
+      }
+    }
     const dot=height<230?1.15:1.4;
     ctx.moveTo(px+dot,py);ctx.arc(px,py,dot,0,2*Math.PI);
   });
