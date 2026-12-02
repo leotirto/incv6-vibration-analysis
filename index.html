@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IncV6 vibration analysis</title>
+</head>
+<body>
+  <p><a href="./IncV6_Vibration_Analysis.html">Open the IncV6 vibration report</a></p>
+  <script>
+    const report = new URL('./IncV6_Vibration_Analysis.html', location.href);
+    report.search = location.search;
+    report.hash = location.hash;
+    location.replace(report);
+  </script>
+</body>
+</html>
