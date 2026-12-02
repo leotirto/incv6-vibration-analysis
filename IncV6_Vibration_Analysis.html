@@ -120,12 +120,14 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <label for="replayLabware">Labware<select id="replayLabware"></select></label>
 <div id="replayRectPatternControl" hidden><label for="replayRectPattern">Rectangular pattern<select id="replayRectPattern"><option value="lines">Lengthwise lines</option><option value="grid">Grid</option></select></label></div>
 <div id="replaySeatedReferenceControl" hidden><label for="replaySeatedReference">Seated 6-well reference<select id="replaySeatedReference"><option value="auto">Auto · both references</option><option value="speaker17">~17 Hz · speaker trial</option><option value="stage60">60 Hz Z · stage video</option></select></label></div>
+<div id="replayThresholdControl" hidden><label for="replayThresholdBasis">Threshold basis<select id="replayThresholdBasis"><option value="model">Supplied .txt</option><option value="force">49 µm · fixed-force preview</option></select></label></div>
 <label for="replayGain">Illustration sensitivity<select id="replayGain"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select></label>
 </div>
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
 <figcaption id="replayWellCaption">Each well in the schematic uses the same recording. Pattern illustration uses circular rings or rectangular lines or grids. Patterns build from complete windows that exceed the selected labware’s mode threshold with at least 6 dB of local prominence.</figcaption>
+<p id="replayBeadSpec" class="fine">Beads represent the 45–53 µm fluorescent orange polyethylene grade at 1.00 g/cm³ nominal density. A 49 µm midpoint bead has a calculated mass of 61.6 ng. Dots are enlarged for visibility. <a href="https://www.cospheric.com/UVPMSBO_fluorescent_orange_spheres_density100.htm">Cospheric UVPMS-BO-1.00</a></p>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -138,9 +140,10 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <h3 id="replayModeHeading">Moving / robot transport</h3>
 <p class="fine" id="replayModeNote"></p>
 <p class="fine" id="replayTrialNote" hidden></p>
+<p class="fine" id="replayThresholdNote" hidden>Fixed force keeps each listed force limit and divides it by the calculated mass of a 49 µm bead. This preview compares screening thresholds. The physical onset depends on the liquid response.</p>
 <p class="fine" id="replayGridNote" hidden></p>
 <div id="replayModeTable" class="scroll" hidden><table>
-<thead><tr><th scope="col">Mode</th><th scope="col">Target</th><th scope="col">Peak / threshold</th><th scope="col">Spacing</th></tr></thead>
+<thead><tr><th scope="col">Mode</th><th scope="col">Target</th><th scope="col">Threshold (m/s²)</th><th scope="col">Peak / threshold</th><th scope="col">Spacing</th></tr></thead>
 <tbody id="replayModeRows"></tbody>
 </table></div>
 </div>
@@ -1100,6 +1103,10 @@ const replayPlate=by('replayLabware');
 const replaySegment=by('replaySegment');
 const replayRectPattern=by('replayRectPattern');
 const replaySeatedReference=by('replaySeatedReference');
+const replayThresholdBasis=by('replayThresholdBasis');
+const replayBeadGrade={minimumMicrons:45,maximumMicrons:53,densityKgPerM3:1000};
+const replayBeadMidpoint=(replayBeadGrade.minimumMicrons+replayBeadGrade.maximumMicrons)/2;
+const replayBeadMass=Math.PI/6*replayBeadGrade.densityKgPerM3*(replayBeadMidpoint*1e-6)**3;
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
   motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
@@ -1433,11 +1440,18 @@ function modesForReplay(plate,maxHz=Infinity){
   });
   return candidates;
 }
-function modePassed(windowIndex,column){
-  return rangeFlags.charCodeAt(windowIndex*M.length+column)===3;
+function replayThreshold(mode,forcePreview){
+  return forcePreview?mode[4]*1e-12/replayBeadMass:mode[5];
 }
-function peakRatio(windowIndex,{mode,column}){
-  return rangeAmplitude.getFloat32((windowIndex*M.length+column)*4,true)/mode[5];
+function replayPeak(windowIndex,column){
+  return rangeAmplitude.getFloat32((windowIndex*M.length+column)*4,true);
+}
+function modePassed(windowIndex,{mode,column},forcePreview){
+  const flags=rangeFlags.charCodeAt(windowIndex*M.length+column);
+  return forcePreview?(flags&2)!==0&&replayPeak(windowIndex,column)>replayThreshold(mode,true):flags===3;
+}
+function peakRatio(windowIndex,{mode,column},forcePreview){
+  return replayPeak(windowIndex,column)/replayThreshold(mode,forcePreview);
 }
 function stageVideoZPeak(windowIndex){
   const cached=stageVideoPeaks.get(windowIndex);
@@ -1492,9 +1506,9 @@ function stageVideoCoverage(windowIndex){
   const coverage=length+W[windowIndex][0]-W[firstMatch][0];
   return {seconds:coverage/replayRate,strength:1-Math.exp(-coverage/(3*length))};
 }
-function transportPattern(plate){
+function transportPattern(plate,forcePreview){
   const {first,last,transport}=replayState;
-  const key=[plate,first,last].join('|');
+  const key=[plate,first,last,forcePreview].join('|');
   if(transport?.key===key) return transport;
   const length=D.length||Math.round(8*replayRate);
   const firstComplete=W.findIndex(w=>w[0]-Math.floor(length/2)>=first);
@@ -1504,9 +1518,9 @@ function transportPattern(plate){
     const windows=[];
     let totalRatio=0;
     for(let i=firstComplete;i>=0&&i<=lastComplete;i++){
-      if(!modePassed(i,candidate.column)) continue;
+      if(!modePassed(i,candidate,forcePreview)) continue;
       windows.push(i);
-      totalRatio+=peakRatio(i,candidate);
+      totalRatio+=peakRatio(i,candidate,forcePreview);
     }
     if(windows.length&&(!best||windows.length>best.windows.length||(windows.length===best.windows.length&&totalRatio>best.totalRatio))){
       best={mode:candidate.mode,windows,totalRatio};
@@ -1524,8 +1538,10 @@ function showReplayModelFlags(){
   const showTransportTrial=segment==='moving'&&oneWell;
   const seatedSix=segment==='seated'&&sixWell;
   const seatedReference=seatedSix?replaySeatedReference.value:'';
+  const showThreshold=movingPattern||(segment==='seated'&&(!seatedSix||seatedReference==='speaker17'));
+  const forcePreview=showThreshold&&replayThresholdBasis.value==='force';
   const index=segment==='seated'||movingPattern?completedReplaySpectrum(replayState.sample):-1;
-  const key=[segment,plate,index,replayState.first,replayState.last,rectangularPattern?replayRectPattern.value:'',seatedReference].join('|');
+  const key=[segment,plate,index,replayState.first,replayState.last,rectangularPattern?replayRectPattern.value:'',seatedReference,forcePreview].join('|');
   if(replayState.screenWindow===key) return;
   replayState.screenWindow=key;
   replayState.pattern=null;
@@ -1535,6 +1551,8 @@ function showReplayModelFlags(){
   patternNote.hidden=true;
   by('replayRectPatternControl').hidden=!rectangularPattern;
   by('replaySeatedReferenceControl').hidden=!seatedSix;
+  by('replayThresholdControl').hidden=!showThreshold;
+  by('replayThresholdNote').hidden=!forcePreview;
   trial.hidden=!movingPattern&&!showTransportTrial&&!seatedSix;
   if(movingPattern){
     trial.textContent=circular
@@ -1544,7 +1562,7 @@ function showReplayModelFlags(){
     trial.textContent=transportTrialReference;
   }else if(seatedSix){
     trial.textContent=seatedReference==='speaker17'
-      ?'The seated replay assumes nest contact under all six well bottoms. The speaker trial showed rings at about 17 Hz. The replay uses the 16.9 Hz model threshold and spacing.'
+      ?'The seated replay assumes nest contact under all six well bottoms. The speaker trial showed rings at about 17 Hz. The .txt supplies the 16.9 Hz reference and modeled spacing.'
       :'In the 60 Hz Z-axis stage test, only one well bottom touched the vibrating surface and showed rings. The seated replay assumes nest contact under all six well bottoms. Ring buildup is illustrative because the clip begins with rings already visible.'+
         (seatedReference==='auto'?' Auto gives priority to the 16.9 Hz speaker reference when its model checks pass.':' The stage check requires a Z-axis peak near 60 Hz with at least 6 dB of local prominence.');
   }
@@ -1557,15 +1575,18 @@ function showReplayModelFlags(){
     return;
   }
   const limited=movingPattern||oneWell||sixWell;
-  const flagged=modesForReplay(plate,limited?replayPatternLimitHz:Infinity).filter(c=>modePassed(index,c.column));
-  flagged.sort((a,b)=>peakRatio(index,b)-peakRatio(index,a));
+  const flagged=modesForReplay(plate,limited?replayPatternLimitHz:Infinity).filter(c=>modePassed(index,c,forcePreview));
+  flagged.sort((a,b)=>peakRatio(index,b,forcePreview)-peakRatio(index,a,forcePreview));
   const count=flagged.length;
   const coverage=limited?'Screening targets up to '+replayPatternLimitHz+' Hz.':'All resolvable modes for this labware.';
   note.textContent='Completed FFT centered at '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
-  rows('replayModeRows',flagged.slice(0,3).map(c=>{const m=c.mode;return row([m[1],fmt(m[2],1)+' Hz',fmt(peakRatio(index,c),2)+'×',fmt(m[3],2)+' mm']);}));
+  rows('replayModeRows',flagged.slice(0,3).map(c=>{
+    const m=c.mode;
+    return row([m[1],fmt(m[2],1)+' Hz',fmt(replayThreshold(m,forcePreview),6),fmt(peakRatio(index,c,forcePreview),2)+'×',fmt(m[3],2)+' mm']);
+  }));
   table.hidden=count===0;
   if(movingPattern){
-    const {best}=transportPattern(plate);
+    const {best}=transportPattern(plate,forcePreview);
     const next=best?.windows.findIndex(windowIndex=>windowIndex>index);
     const qualifying=best?(next===-1?best.windows.length:next):0;
     patternNote.hidden=false;
@@ -1577,7 +1598,8 @@ function showReplayModelFlags(){
     const shape=circular?'rings':replayRectPattern.value==='grid'?'grid':'bands';
     replayState.pattern={shape,mode,strength:1-Math.exp(-qualifying/2.5)};
     const label=shape==='bands'?'lengthwise lines':shape;
-    patternNote.textContent='Illustrative '+label+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.');
+    patternNote.textContent='Illustrative '+label+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.')+
+      (forcePreview?' Fixed-force reference '+fmt(replayThreshold(mode,true),6)+' m/s².':'');
     return;
   }
   const speaker=seatedSix&&seatedReference!=='stage60'&&flagged.find(c=>Math.abs(c.mode[2]-16.9)<.001);
@@ -1607,7 +1629,8 @@ function showReplayModelFlags(){
     }
     const mode=candidate.mode,shape=oneWell?'grid':'rings';
     replayState.pattern={shape,mode};
-    patternNote.textContent='Illustrative '+shape+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(peakRatio(index,candidate),2)+'× the model threshold.';
+    const thresholdLabel=forcePreview?'fixed-force reference of '+fmt(replayThreshold(mode,true),6)+' m/s²':'model threshold';
+    patternNote.textContent='Illustrative '+shape+' · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(peakRatio(index,candidate,forcePreview),2)+'× the '+thresholdLabel+'.';
   }
 }
 
@@ -1737,7 +1760,7 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
     ctx.stroke();
     ctx.globalAlpha=1;
   }
-  ctx.fillStyle='#a8e9db';
+  ctx.fillStyle='#ffa456';
   ctx.beginPath();
   function bandCoordinate(value,limit){
     const target=pitch*Math.max(-limit,Math.min(limit,Math.round(value/pitch)));
@@ -1747,8 +1770,10 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
   // Sample different beads in each cell so the full plate stays legible at replay scale.
   const step=multiwell?3:1;
   const offset=wellIndex*29;
+  const {minimumMicrons,maximumMicrons}=replayBeadGrade;
   for(let i=0;i<points.length;i+=step){
-    const [x,y,initialX,initialY]=points[(i+offset)%points.length];
+    const pointIndex=(i+offset)%points.length;
+    const [x,y,initialX,initialY]=points[pointIndex];
     const radiusSq=circular?initialX*initialX+initialY*initialY:Math.max(Math.abs(initialX),Math.abs(initialY))**2;
     let px=(seated?initialX+driftX*(1-radiusSq):x)*halfWidth;
     let py=(seated?initialY+driftY*(1-radiusSq):y)*halfHeight;
@@ -1766,7 +1791,9 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
         py+=(initialY*halfHeight*ring/r-py)*strength;
       }
     }
-    ctx.moveTo(px+dot,py);ctx.arc(px,py,dot,0,2*Math.PI);
+    const diameter=minimumMicrons+(maximumMicrons-minimumMicrons)*(pointIndex*.61803398875%1);
+    const beadRadius=dot*diameter/maximumMicrons;
+    ctx.moveTo(px+beadRadius,py);ctx.arc(px,py,beadRadius,0,2*Math.PI);
   }
   ctx.fill();ctx.restore();
 }
@@ -1801,6 +1828,7 @@ function initializeReplay(){
   replayPlate.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replayRectPattern.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replaySeatedReference.onchange=()=>{showReplayModelFlags();drawReplayWell();};
+  replayThresholdBasis.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replaySegment.onchange=()=>{pauseReplay();showReplayModelFlags();drawReplayWell();};
   by('replayGain').onchange=drawReplayWell;
   replayScrub.oninput=()=>seekReplay(replayState.first+Number(replayScrub.value));
