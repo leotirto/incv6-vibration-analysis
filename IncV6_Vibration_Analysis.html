@@ -15,6 +15,9 @@
 .replay-measures dt{font-size:.78rem;color:var(--sub)}
 .replay-measures dd{margin:0;font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #replayWave{height:175px}
+.replay-liquid{margin-top:18px;padding:14px;border:1px solid var(--edge);border-radius:10px;background:#fafbf9}
+.replay-liquid h3{margin:0 0 5px}.replay-liquid .replay-measures{grid-template-columns:repeat(2,minmax(0,1fr))}
+#replayLiquidSurface{height:152px;margin-top:9px}#replayLiquidResponse{margin-top:4px}
 .replay-x{color:#a45517;font-weight:750}.replay-y{color:#096855;font-weight:750}.replay-z{color:#166b9b;font-weight:750}
 .replay-scrub{display:grid;gap:3px;font-size:.84rem;font-weight:700;margin:12px 0 0}
 #replayScrub{width:100%;min-width:0;margin:0;accent-color:var(--teal);cursor:pointer}
@@ -126,7 +129,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Each well in the schematic uses the same recording. Pattern illustration uses circular rings or rectangular lines or grids. Patterns build from complete windows that exceed the selected labware’s mode threshold with at least 6 dB of local prominence.</figcaption>
+<figcaption id="replayWellCaption">The plan view scales the plate and well dimensions together. Each well uses the same recording. Pattern illustration uses the .txt spacing and screening rules. The 60 Hz stage reference uses schematic ring spacing.</figcaption>
 <p id="replayBeadSpec" class="fine">Beads represent the 45–53 µm fluorescent orange polyethylene grade at 1.00 g/cm³ nominal density. A 49 µm midpoint bead has a calculated mass of 61.6 ng. Dots are enlarged for visibility. <a href="https://www.cospheric.com/UVPMSBO_fluorescent_orange_spheres_density100.htm">Cospheric UVPMS-BO-1.00</a></p>
 </figure>
 <div class="replay-readout">
@@ -148,6 +151,23 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </table></div>
 </div>
 </div>
+<section class="replay-liquid" aria-labelledby="replayLiquidHeading">
+<h3 id="replayLiquidHeading">Media and estimated liquid response</h3>
+<p id="replayGeometry" class="fine"></p>
+<dl class="replay-measures">
+<div><dt>Media per well</dt><dd id="replayFill"></dd></div>
+<div><dt>Mean fill depth</dt><dd id="replayDepth"></dd></div>
+</dl>
+<p id="replayLiquidMissing" class="fine" hidden>Specify the media volume for this labware to calculate its fill depth and liquid response.</p>
+<div id="replayLiquidDetails" hidden>
+<p id="replayLiquidFrequencies" class="fine"></p>
+<canvas id="replayLiquidSurface" role="img" aria-label="Estimated liquid surface profiles along the plate length and width"></canvas>
+<p id="replayLiquidResponse" class="fine mono"></p>
+<p id="replayLiquidLimit" class="fine" hidden>Estimated wall rise is large relative to the available liquid depth or freeboard. Read this frame qualitatively.</p>
+<p id="replayRadialFrequency" class="fine" hidden></p>
+<p class="fine">Uses the first lateral sloshing mode along each axis, with sensor X aligned to plate length and Y to width. Fluid assumptions are water-like density and surface tension, vertical walls, and a fixed 10% damping ratio. Sections use an enlarged vertical scale. Bead trajectories and the 60 Hz stage illustration remain empirical or schematic. <a href="https://doi.org/10.3390/app14114522">Lateral sloshing model reference</a></p>
+</div>
+</section>
 <figure>
 <canvas id="replayWave" role="img" aria-label="Raw X Y and Z acceleration in a one-second neighborhood of the playhead"></canvas>
 <figcaption><span class="replay-x">X</span>, <span class="replay-y">Y</span>, <span class="replay-z">Z</span>. Raw acceleration near the playhead, including gravity.</figcaption>
@@ -1638,23 +1658,162 @@ function drawReplay(){
   if(!replayState.motion||replayState.loading||replayState.first>replayState.last) return;
   drawReplayWell();
   drawReplayWave();
+  drawReplayLiquid();
 }
 const replayPlateLayouts={
-  '8 Well Rectangular':{rows:2,columns:4,circular:false},
-  '6 Well Microplate Circular':{rows:2,columns:3,circular:true},
-  '12 Well Microplate Circular':{rows:3,columns:4,circular:true}
+  '1 Well Microplate Rectangular Greiner':{
+    rows:1,columns:1,circular:false,plateLengthMm:127.76,plateWidthMm:85.48,
+    wellLengthMm:115.10,wellWidthMm:78.45,wellDepthMm:12.25,areaMm2:9500,fillMl:20,
+    pitchXMm:0,pitchYMm:0,reference:'Greiner CELLSTAR 670180'
+  },
+  '8 Well Rectangular':{
+    rows:2,columns:4,circular:false,plateLengthMm:128,plateWidthMm:86,
+    wellLengthMm:27.90,wellWidthMm:37.60,wellDepthMm:11.60,areaMm2:1050,fillMl:null,
+    pitchXMm:30.71,pitchYMm:40.58,reference:'Thermo Scientific Nunc 167064'
+  },
+  '6 Well Microplate Circular':{
+    rows:2,columns:3,circular:true,plateLengthMm:127.76,plateWidthMm:85.48,
+    wellLengthMm:35.00,wellWidthMm:35.00,wellDepthMm:16.50,areaMm2:960,fillMl:5,
+    pitchXMm:39,pitchYMm:39,reference:'Greiner CELLSTAR 657160'
+  },
+  '12 Well Microplate Circular':{
+    rows:3,columns:4,circular:true,plateLengthMm:127.89,plateWidthMm:85.60,
+    wellLengthMm:22.11,wellWidthMm:22.11,wellDepthMm:17.50,areaMm2:383,fillMl:null,
+    pitchXMm:26.01,pitchYMm:26.01,reference:'Corning Costar 3513'
+  }
 };
-function drawReplayPlate(ctx,width,height,{rows,columns,circular}){
-  const plateWidth=Math.min(width-20,(height-24)*1.51);
-  const plateHeight=plateWidth/1.51;
+let replayLiquid=null;
+const fluidGravity=9.80665;
+const fluidCapillaryFactor=.072/1000;
+const firstCircularLateralRoot=1.841183781;
+function surfaceFrequency(k,depthMeters){
+  return Math.sqrt((fluidGravity*k+fluidCapillaryFactor*k**3)*Math.tanh(k*depthMeters));
+}
+function computeLiquidResponse(layout,depthMm){
+  const {first,last,raw}=replayState;
+  const dampingRatio=.10;
+  const axes=[layout.wellLengthMm,layout.wellWidthMm].map((spanMm,axis)=>{
+    const span=spanMm/1000;
+    const k=layout.circular?2*firstCircularLateralRoot/span:Math.PI/span;
+    const omega=surfaceFrequency(k,depthMm/1000);
+    // Project the static acceleration-induced tilt onto the first odd mode.
+    const wallCoefficient=layout.circular?span/(firstCircularLateralRoot**2-1):4*span/Math.PI**2;
+    const gain=wallCoefficient/(fluidGravity+fluidCapillaryFactor*k*k);
+    const decay=dampingRatio*omega;
+    const damped=omega*Math.sqrt(1-dampingRatio**2);
+    const envelope=Math.exp(-decay/replayRate);
+    const cos=envelope*Math.cos(damped/replayRate);
+    const sin=envelope*Math.sin(damped/replayRate)/damped;
+    const a=cos+decay*sin,b=sin,c=-omega*omega*sin,d=cos-decay*sin;
+    const elevationMm=new Float32Array(last-first+1);
+    let displacement=0,velocity=0;
+    for(let i=first;i<last;i++){
+      const equilibrium=(raw.baseline[axis]-accelerationAt(axis,i))*gain;
+      const offset=displacement-equilibrium;
+      displacement=equilibrium+a*offset+b*velocity;
+      velocity=c*offset+d*velocity;
+      elevationMm[i-first+1]=1000*displacement;
+    }
+    return {frequency:omega/(2*Math.PI),elevationMm};
+  });
+  return axes;
+}
+function drawReplayLiquid(){
+  if(!replayState.motion) return;
+  const layout=replayPlateLayouts[replayPlate.value];
+  if(!layout) return;
+  const {first,last,sample}=replayState;
+  const key=[replayPlate.value,first,last].join('|');
+  if(replayLiquid?.key!==key){
+    const depth=layout.fillMl===null?null:1000*layout.fillMl/layout.areaMm2;
+    const footprint=fmt(layout.plateLengthMm,2)+' × '+fmt(layout.plateWidthMm,2)+' mm';
+    const inside=layout.circular?'Ø '+fmt(layout.wellLengthMm,2)+' mm':fmt(layout.wellLengthMm,2)+' × '+fmt(layout.wellWidthMm,2)+' mm';
+    by('replayGeometry').textContent=layout.reference+' · plate '+footprint+' · well '+inside+' × '+fmt(layout.wellDepthMm,2)+' mm deep · bottom area '+fmt(layout.areaMm2/100,2)+' cm².';
+    by('replayFill').textContent=depth===null?'Not specified':fmt(layout.fillMl,0)+' mL';
+    by('replayDepth').textContent=depth===null?'—':fmt(depth,2)+' mm';
+    by('replayLiquidMissing').hidden=depth!==null;
+    by('replayLiquidDetails').hidden=depth===null;
+    const axes=depth===null?null:computeLiquidResponse(layout,depth);
+    replayLiquid={key,depth,axes};
+    if(axes){
+      by('replayLiquidFrequencies').textContent='Estimated first lateral modes · X '+fmt(axes[0].frequency,2)+' Hz · Y '+fmt(axes[1].frequency,2)+' Hz';
+      by('replayRadialFrequency').hidden=!layout.circular;
+      if(layout.circular){
+        const roots=[3.831706,7.015587,10.173468,13.323692,16.470630,19.615859];
+        const modes=roots.map((root,index)=>({index:index+1,frequency:surfaceFrequency(2000*root/layout.wellLengthMm,depth/1000)/(2*Math.PI)}));
+        const closest=modes.reduce((best,mode)=>Math.abs(mode.frequency-30)<Math.abs(best.frequency-30)?mode:best);
+        by('replayRadialFrequency').textContent='For a hypothetical 30 Hz surface response to the 60 Hz drive, the nearest estimated axisymmetric mode is '+fmt(closest.frequency,2)+' Hz (radial mode '+closest.index+'). This estimate uses a freely moving contact line.';
+      }
+    }
+  }
+  const {depth,axes}=replayLiquid;
+  if(!axes) return;
+  const wallRise=axes.map(axis=>axis.elevationMm[sample-first]);
+  by('replayLiquidResponse').textContent='Estimated wall rise · X '+fmt(wallRise[0],3)+' mm · Y '+fmt(wallRise[1],3)+' mm';
+  by('replayLiquidLimit').hidden=wallRise.every(rise=>Math.abs(rise)<.25*Math.min(depth,layout.wellDepthMm-depth));
+  drawLiquidProfiles(layout,depth,wallRise);
+}
+function firstCircularShape(value){
+  const p=firstCircularLateralRoot;
+  function besselJ1(x){
+    let term=x/2,sum=term;
+    for(let i=1;i<=8;i++){
+      term*=-x*x/(4*i*(i+1));
+      sum+=term;
+    }
+    return sum;
+  }
+  return besselJ1(p*value)/besselJ1(p);
+}
+function drawLiquidProfiles(layout,depth,wallRise){
+  const el=by('replayLiquidSurface');
+  const {width,height}=el.getBoundingClientRect();
+  if(!width||!height) return;
+  const ratio=Math.min(devicePixelRatio||1,2);
+  el.width=Math.round(width*ratio);el.height=Math.round(height*ratio);
+  const ctx=el.getContext('2d');
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  const half=width/2,gap=12,base=height-24,top=16,sectionHeight=base-top;
+  const verticalScale=sectionHeight/layout.wellDepthMm;
+  ctx.font='12px system-ui';
+  ctx.textAlign='center';
+  [layout.wellLengthMm,layout.wellWidthMm].forEach((span,axis)=>{
+    const panelLeft=axis*half;
+    const panelWidth=half-2*gap;
+    const fullSpan=Math.max(layout.wellLengthMm,layout.wellWidthMm);
+    const profileWidth=panelWidth*span/fullSpan;
+    const center=panelLeft+half/2;
+    const left=center-profileWidth/2,right=center+profileWidth/2;
+    ctx.save();
+    ctx.beginPath();ctx.rect(left,top,profileWidth,sectionHeight);ctx.clip();
+    ctx.fillStyle='#edf5f1';ctx.fillRect(left,top,profileWidth,sectionHeight);
+    const waterline=new Path2D();
+    for(let i=0;i<=40;i++){
+      const q=2*i/40-1;
+      const s=layout.circular?firstCircularShape(q):Math.sin(Math.PI*q/2);
+      const y=base-(depth+wallRise[axis]*s)*verticalScale;
+      if(i===0) waterline.moveTo(left,y);
+      else waterline.lineTo(left+i*profileWidth/40,y);
+    }
+    const fill=new Path2D(waterline);
+    fill.lineTo(right,base);fill.lineTo(left,base);fill.closePath();
+    ctx.fillStyle='#a1d7cd';ctx.fill(fill);
+    ctx.strokeStyle='#096855';ctx.lineWidth=1.5;ctx.stroke(waterline);
+    ctx.restore();
+    ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,base);ctx.lineTo(right,base);ctx.lineTo(right,top);
+    ctx.strokeStyle='#8ca8a5';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle='#385560';ctx.fillText((axis===0?'X length':'Y width')+' · '+fmt(span,2)+' mm',center,height-7);
+  });
+}
+function drawReplayPlate(ctx,width,height,layout){
+  const {rows,columns,plateLengthMm,plateWidthMm,wellLengthMm,wellWidthMm,pitchXMm,pitchYMm}=layout;
+  const multiwell=rows*columns>1;
+  const pixelsPerMm=Math.min((width-30)/plateLengthMm,(height-32)/plateWidthMm);
+  const plateWidth=plateLengthMm*pixelsPerMm;
+  const plateHeight=plateWidthMm*pixelsPerMm;
   const left=-plateWidth/2,top=-plateHeight/2;
-  const labelSpace=Math.min(25,plateHeight*.125);
-  const edgeSpace=Math.min(11,plateHeight*.055);
-  const cellWidth=(plateWidth-labelSpace-edgeSpace)/columns;
-  const cellHeight=(plateHeight-labelSpace-edgeSpace)/rows;
-  const circleRadius=Math.min(cellWidth,cellHeight)*.445;
-  const halfWidth=circular?circleRadius:cellWidth*.455;
-  const halfHeight=circular?circleRadius:cellHeight*.435;
+  const halfWidth=wellLengthMm*pixelsPerMm/2;
+  const halfHeight=wellWidthMm*pixelsPerMm/2;
   ctx.beginPath();ctx.roundRect(left,top,plateWidth,plateHeight,Math.min(13,plateHeight*.06));
   ctx.fillStyle='#183443';ctx.fill();
   ctx.strokeStyle='#597a86';ctx.lineWidth=1.2;ctx.stroke();
@@ -1663,15 +1822,15 @@ function drawReplayPlate(ctx,width,height,{rows,columns,circular}){
   ctx.textAlign='center';ctx.textBaseline='middle';
   const wells=[];
   for(let row=0;row<rows;row++){
-    const y=top+labelSpace+(row+.5)*cellHeight;
-    ctx.fillText(String.fromCharCode(65+row),left+labelSpace*.58,y);
+    const y=(row-(rows-1)/2)*pitchYMm*pixelsPerMm;
+    if(multiwell) ctx.fillText(String.fromCharCode(65+row),left-8,y);
     for(let col=0;col<columns;col++){
-      const x=left+labelSpace+(col+.5)*cellWidth;
-      if(row===0) ctx.fillText(String(col+1),x,top+labelSpace*.58);
+      const x=(col-(columns-1)/2)*pitchXMm*pixelsPerMm;
+      if(multiwell&&row===0) ctx.fillText(String(col+1),x,top-8);
       wells.push({x,y,halfWidth,halfHeight});
     }
   }
-  return wells;
+  return {wells,pixelsPerMm};
 }
 function drawReplayWell(){
   const el=by('replayWell');
@@ -1683,13 +1842,9 @@ function drawReplayWell(){
   ctx.setTransform(ratio,0,0,ratio,0,0);
   ctx.translate(width/2,height/2);
   const plateLayout=replayPlateLayouts[replayPlate.value];
-  const circular=plateLayout?.circular??replayPlate.value.includes('Circular');
-  const radius=Math.min((height-44)/2,(width-45)/2);
-  const wells=plateLayout?drawReplayPlate(ctx,width,height,plateLayout):[{
-    x:0,y:0,
-    halfWidth:circular?radius:Math.min(width*.43,radius*1.66),
-    halfHeight:circular?radius:radius*.75
-  }];
+  if(!plateLayout) return;
+  const {circular}=plateLayout;
+  const {wells,pixelsPerMm}=drawReplayPlate(ctx,width,height,plateLayout);
   const gain=Number(by('replayGain').value);
   const z=Math.tanh(gain*replayState.motion.z()/2);
   const pattern=replayState.pattern;
@@ -1701,7 +1856,7 @@ function drawReplayWell(){
   const driftY=.035*Math.tanh(gain*responseY/2);
   el.dataset.pattern=shape;
   el.dataset.grid=shape==='grid'?'on':'off';
-  const plateLabel=plateLayout?wells.length+' '+(circular?'circular':'rectangular')+' wells in '+plateLayout.rows+' rows and '+plateLayout.columns+' columns. ':'';
+  const plateLabel=wells.length+' '+(circular?'circular':'rectangular')+' wells in '+plateLayout.rows+' rows and '+plateLayout.columns+' columns. ';
   el.setAttribute('aria-label',plateLabel+(pattern?.guideRings
     ?'60 Hz stage reference with illustrative ring buildup in all six wells'
     :pattern
@@ -1710,11 +1865,11 @@ function drawReplayWell(){
   const points=[];
   replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>points.push([x,y,initialX,initialY]));
   const dot=height<230?1.15:1.4;
-  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,multiwell:!!plateLayout};
+  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,pixelsPerMm,multiwell:wells.length>1};
   wells.forEach((well,index)=>drawBeadWell(ctx,well,frame,index));
 }
 function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
-  const {circular,z,pattern,spacing,seated,driftX,driftY,points,multiwell}=frame;
+  const {circular,z,pattern,spacing,seated,driftX,driftY,points,multiwell,pixelsPerMm}=frame;
   const shape=pattern?.shape||'none';
   const guideRings=pattern?.guideRings;
   ctx.save();ctx.translate(x,y);
@@ -1730,10 +1885,9 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
   ctx.globalAlpha=.42+.54*Math.abs(z);
   ctx.lineWidth=multiwell?1+1.4*Math.abs(z):1.5+3*Math.abs(z);
   ctx.stroke();ctx.globalAlpha=1;
-  const pitch=guideRings?halfHeight*.8/guideRings
-    :pattern?2*halfHeight*spacing/Math.max(24,spacing*(shape==='rings'?4.6:2.6)):0;
+  const pitch=guideRings?halfHeight*.8/guideRings:spacing*pixelsPerMm;
   const strength=pattern?.strength??1;
-  const margin=multiwell?Math.min(5,halfHeight*.1):5;
+  const margin=pixelsPerMm*.25;
   const limitX=pitch?Math.floor((halfWidth-margin)/pitch):0;
   const limitY=guideRings||(pitch?Math.floor((halfHeight-margin)/pitch):0);
   outline();ctx.clip();
@@ -1825,7 +1979,7 @@ function drawReplayWave(){
 function initializeReplay(){
   for(const label of plates) replayPlate.append(new Option(label,label));
   replayPlate.value=plates.find(p=>p.startsWith('1 Well'))||plates[0];
-  replayPlate.onchange=()=>{showReplayModelFlags();drawReplayWell();};
+  replayPlate.onchange=()=>{showReplayModelFlags();drawReplayWell();drawReplayLiquid();};
   replayRectPattern.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replaySeatedReference.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replayThresholdBasis.onchange=()=>{showReplayModelFlags();drawReplayWell();};
