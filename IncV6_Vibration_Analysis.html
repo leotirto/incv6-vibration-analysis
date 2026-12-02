@@ -123,7 +123,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Each well in the schematic uses the same recording. Moving and set-down replay cumulative bead motion. Seated wells stay fixed. Pattern illustrations require a fully contained FFT window above the mode threshold with at least 6 dB of local prominence.</figcaption>
+<figcaption id="replayWellCaption">Each well in the schematic uses the same recording. Moving and set-down replay cumulative bead motion. Seated wells stay fixed. Band illustration builds parallel bands from complete windows that exceed the selected labware’s mode threshold with at least 6 dB of local prominence.</figcaption>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -1391,10 +1391,11 @@ function showReplaySample(){
 }
 const replaySegments={
   moving:{heading:'Moving · robot transport',note:'Replay the selected transport samples. Use the three acceleration traces to inspect starts, stops, and turns.'},
-  'moving-bands':{heading:'Moving · 1-well band illustration'},
+  'moving-bands':{heading:'Moving · band illustration'},
   setdown:{heading:'Set-down · nest contact'},
   seated:{heading:'Seated · vibration screening'}
 };
+const replayPatternLimitHz=70;
 function completedReplaySpectrum(sample){
   const length=D.length||Math.round(8*replayRate);
   const afterCenter=length-1-Math.floor(length/2);
@@ -1439,7 +1440,7 @@ function transportBands(plate){
   const firstComplete=W.findIndex(w=>w[0]-Math.floor(length/2)>=first);
   const lastComplete=completedReplaySpectrum(last);
   let best=null;
-  for(const candidate of modesForReplay(plate,70)){
+  for(const candidate of modesForReplay(plate,replayPatternLimitHz)){
     const windows=[];
     let totalRatio=0;
     for(let i=firstComplete;i>=0&&i<=lastComplete;i++){
@@ -1457,9 +1458,8 @@ function transportBands(plate){
 function showReplayModelFlags(){
   const segment=replaySegment.value,plate=replayPlate.value;
   const oneWell=plate.startsWith('1 Well'),sixWell=plate.startsWith('6 Well');
-  const movingBands=segment==='moving-bands';
-  const showBands=movingBands&&oneWell;
-  const transportReference=(segment==='moving'||movingBands)&&oneWell;
+  const showBands=segment==='moving-bands';
+  const transportReference=showBands||(segment==='moving'&&oneWell);
   const seatedRingReference=segment==='seated'&&sixWell;
   const index=segment==='seated'||showBands?completedReplaySpectrum(replayState.sample):-1;
   const key=[segment,plate,index,replayState.first,replayState.last].join('|');
@@ -1472,12 +1472,13 @@ function showReplayModelFlags(){
   patternNote.hidden=true;
   trial.hidden=!transportReference&&!seatedRingReference;
   if(transportReference){
-    trial.textContent='In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The driving frequency and the cycle when bands first appeared are unknown.';
+    trial.textContent=oneWell
+      ?'In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The driving frequency and the cycle when bands first appeared are unknown.'
+      :'This labware uses the band shape observed in the rectangular 1-well experiment after 20 Y-axis cycles. Frequencies, thresholds, and spacing come from the selected labware model. The band shape for this labware is illustrative.';
   }else if(seatedRingReference){
     trial.textContent='Observed reference: concentric rings in a seated circular well driven at about 17 Hz. Replay screening uses the 6-well model target at 16.9 Hz.';
   }
   if(segment==='moving'){note.textContent=replaySegments.moving.note;return;}
-  if(movingBands&&!oneWell){note.textContent='Select the rectangular Greiner 1-well to see the band illustration.';return;}
   if(segment==='setdown'){note.textContent=setdownSummary();return;}
   if(index<0){
     note.textContent=completedReplaySpectrum(replayState.last)<0
@@ -1485,11 +1486,11 @@ function showReplayModelFlags(){
       :'Waiting for the first fully contained FFT window to finish. The beads start in their initial layout.';
     return;
   }
-  const tested=oneWell||sixWell;
-  const flagged=modesForReplay(plate,tested?70:Infinity).filter(c=>modePassed(index,c.column));
+  const limited=showBands||oneWell||sixWell;
+  const flagged=modesForReplay(plate,limited?replayPatternLimitHz:Infinity).filter(c=>modePassed(index,c.column));
   flagged.sort((a,b)=>peakRatio(index,b)-peakRatio(index,a));
   const count=flagged.length;
-  const coverage=tested?'Screening targets up to 70 Hz.':'All resolvable modes for this labware.';
+  const coverage=limited?'Screening targets up to '+replayPatternLimitHz+' Hz.':'All resolvable modes for this labware.';
   note.textContent='Completed FFT centered at '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
   rows('replayModeRows',flagged.slice(0,3).map(c=>{const m=c.mode;return row([m[1],fmt(m[2],1)+' Hz',fmt(peakRatio(index,c),2)+'×',fmt(m[3],2)+' mm']);}));
   table.hidden=count===0;
@@ -1499,12 +1500,13 @@ function showReplayModelFlags(){
     const qualifying=best?(next===-1?best.windows.length:next):0;
     patternNote.hidden=false;
     if(!qualifying){
-      patternNote.textContent=best?'Waiting for the leading 1-well mode to qualify.':'The band illustration requires a 1-well mode to pass both checks.';
+      patternNote.textContent=best?'Waiting for the leading mode to qualify.':'The band illustration requires a mode for the selected labware to pass both checks.';
       return;
     }
     const mode=best.mode;
     replayState.pattern={shape:'bands',mode,strength:1-Math.exp(-qualifying/2.5)};
-    patternNote.textContent='Illustrative lengthwise bands · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.');
+    const label=oneWell?'lengthwise':'parallel';
+    patternNote.textContent='Illustrative '+label+' bands · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing · '+qualifying+(qualifying===1?' qualifying window.':' qualifying windows.');
     return;
   }
   if(oneWell||sixWell){
@@ -1661,6 +1663,12 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
     }else if(shape==='bands'){
       px+=(initialX*halfWidth-px)*pattern.strength*.75;
       py+=(bandCoordinate(initialY*halfHeight,limitY)-py)*pattern.strength;
+      if(circular){
+        const edge=halfHeight-dot;
+        py=Math.max(-edge,Math.min(edge,py));
+        const halfChord=Math.sqrt(Math.max(0,edge*edge-py*py));
+        px=Math.max(-halfChord,Math.min(halfChord,px));
+      }
     }else if(shape==='rings'){
       const r=halfHeight*Math.sqrt(radiusSq);
       if(r>0){
