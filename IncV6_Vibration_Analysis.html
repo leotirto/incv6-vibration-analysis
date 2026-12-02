@@ -105,7 +105,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </article></section>
 
 <section id="pattern"><h2>Recorded motion replay</h2>
-<p class="lead">Bead positions accumulate from the first sample of the recording. The selected time range controls which part you watch. <a href="#rangeForm">Change the replay time range</a>.</p>
+<p class="lead">Beads start from their initial positions at the beginning of the selected range and accumulate motion through its end. <a href="#rangeForm">Change the replay time range</a>.</p>
 <article id="replayPanel">
 <p class="status mono" id="replayRange" aria-live="polite">Loading recorded acceleration…</p>
 <div id="replayControls" hidden>
@@ -144,11 +144,12 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </div>
 <div class="tools">
 <button id="replayPlay" type="button" class="primary" disabled>Play</button>
+<button id="replayReset" type="button">Reset beads</button>
 <button id="replayBack" type="button">Back 1 s</button>
 <button id="replayNext" type="button">Forward 1 s</button>
 <label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
 </div>
-<p class="fine">After the input settles, the illustrated beads stay near their accumulated positions. Playback holds the last frame. The model uses a fixed reference and illustrative drag and motion scaling. Its paths and clustering are not predictions of actual bead motion or cell patterns.</p>
+<p class="fine">Playback holds the accumulated result at the end. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The model uses a fixed reference and illustrative drag and motion scaling. Its paths and clustering are not predictions of actual bead motion or cell patterns.</p>
 </div>
 </article></section>
 
@@ -1087,9 +1088,10 @@ const replayScrub=by('replayScrub');
 const replayPlate=by('replayLabware');
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
-  motion:null, checkpoints:null, frameAt:0, fromSample:0, screenWindow:null
+  motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
+  frameAt:0, fromSample:0, screenWindow:null
 };
-function createReplayMotion(raw,rate){
+function createReplayMotion(raw,rate,origin){
   const count=245;
   const coordinates=count*2;
   const width=5+2*coordinates;
@@ -1112,7 +1114,7 @@ function createReplayMotion(raw,rate){
   const rect=rectStart.slice(),circle=circleStart.slice();
   const velocity=new Float64Array(3),pending=new Float64Array(2);
   const projected=new Float64Array(2);
-  let index=0;
+  let index=origin;
   function sample(channel,sampleIndex){
     if(raw.channels) return raw.channels[channel][sampleIndex];
     const axis=raw.axes[channel];
@@ -1151,7 +1153,7 @@ function createReplayMotion(raw,rate){
       }
       index++;
       // Apply the wall constraint on a fixed sample grid, independent of the display frame rate.
-      if(index%stride===0){
+      if((index-origin)%stride===0){
         translate(rect,false);translate(circle,true);
         pending.fill(0);
       }
@@ -1185,52 +1187,74 @@ function createReplayMotion(raw,rate){
   }
   return {width,advance,save,restore,drawPositions,index:()=>index,z:()=>-velocity[2]/dragTime};
 }
-function checkpointReplayMotion(raw,rate,count){
-  const motion=createReplayMotion(raw,rate);
+function checkpointReplayMotion(raw,rate,first,last){
+  const motion=createReplayMotion(raw,rate,first);
   const span=Math.max(1,Math.round(rate*4));
-  const slots=1+Math.floor((count-1)/span);
+  const slots=1+Math.floor((last-first)/span);
   const snapshots=new Float64Array(slots*motion.width);
   for(let i=0;i<slots;i++){
-    motion.advance(i*span);
+    motion.advance(first+i*span);
     motion.save(snapshots,i);
   }
   return {span,snapshots};
 }
-function prepareReplayMotion(raw){
+function prepareReplayMotion(raw,first,last,signal){
   const code=createReplayMotion.toString()+'\n'+checkpointReplayMotion.toString()+
-    '\nself.onmessage=({data})=>{try{const result=checkpointReplayMotion(data.raw,data.rate,data.count);self.postMessage(result,[result.snapshots.buffer]);}catch(error){self.postMessage({error:error.message});}};';
+    '\nself.onmessage=({data})=>{try{const result=checkpointReplayMotion(data.raw,data.rate,data.first,data.last);self.postMessage(result,[result.snapshots.buffer]);}catch(error){self.postMessage({error:error.message});}};';
   const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
   return new Promise((resolve,reject)=>{
     let worker;
     function cleanup(){
       if(worker) worker.terminate();
       URL.revokeObjectURL(url);
-      lifecycle.signal.removeEventListener('abort',abort);
+      signal.removeEventListener('abort',abort);
     }
     function abort(){cleanup();reject(new Error('Playback closed'));}
     try{worker=new Worker(url);}
     catch(error){cleanup();reject(error);return;}
-    lifecycle.signal.addEventListener('abort',abort,{once:true});
+    signal.addEventListener('abort',abort,{once:true});
     worker.onerror=()=>{cleanup();reject(new Error('Could not prepare cumulative replay'));};
     worker.onmessage=({data})=>{
       cleanup();
       if(data.error) reject(new Error(data.error));
       else resolve(data);
     };
-    worker.postMessage({raw,rate:replayRate,count:D.samples});
+    worker.postMessage({raw,rate:replayRate,first,last});
+  });
+}
+function selectReplayMotion(){
+  const {raw,first,last}=replayState;
+  if(!raw || (replayState.origin===first&&replayState.preparedEnd===last)) return;
+  replayState.preparation?.abort();
+  replayState.preparation=null;
+  replayState.checkpoints=null;
+  replayState.origin=first;
+  replayState.preparedEnd=last;
+  replayState.motion=first<=last?createReplayMotion(raw,replayRate,first):null;
+  if(last-first<Math.round(replayRate*4)) return;
+  const prep=new AbortController();
+  replayState.preparation=prep;
+  prepareReplayMotion(raw,first,last,prep.signal).then(checkpoints=>{
+    if(!prep.signal.aborted) replayState.checkpoints=checkpoints;
+  }).catch(()=>{
+    // Seeking still works by integrating directly if a worker is unavailable.
   });
 }
 function positionReplay(index){
-  const {motion,checkpoints}=replayState;
-  const slot=Math.floor(index/checkpoints.span);
-  const anchor=slot*checkpoints.span;
-  if(index<motion.index()||anchor>motion.index()){
-    motion.restore(checkpoints.snapshots,slot,anchor);
+  const {checkpoints,origin}=replayState;
+  let motion=replayState.motion;
+  if(checkpoints){
+    const slot=Math.floor((index-origin)/checkpoints.span);
+    const anchor=origin+slot*checkpoints.span;
+    if(index<motion.index()||anchor>motion.index()){
+      motion.restore(checkpoints.snapshots,slot,anchor);
+    }
+  }else if(index<motion.index()){
+    motion=createReplayMotion(replayState.raw,replayRate,origin);
+    replayState.motion=motion;
   }
   motion.advance(index);
 }
-
-
 async function decodeAcceleration(record){
   if(typeof DecompressionStream==='undefined') throw new Error('Offline decompression unavailable');
   const axes=await Promise.all(record.axes.map(async encoded=>{
@@ -1271,6 +1295,7 @@ function replayRangeChanged(start,end){
   replayState.first=imported?sampleBound(start,false):Math.max(0,Math.ceil((start-tolerance)*replayRate));
   replayState.last=imported?sampleBound(end,true)-1:Math.min(D.samples-1,Math.floor((end+tolerance)*replayRate));
   replayState.sample=replayState.first;
+  selectReplayMotion();
   repaintReplayRange();
 }
 function repaintReplayRange(){
@@ -1429,20 +1454,17 @@ function initializeReplay(){
   by('replayGain').onchange=drawReplayWell;
   replayScrub.oninput=()=>seekReplay(replayState.first+Number(replayScrub.value));
   by('replayPlay').onclick=()=>replayState.animation===null?startReplay():pauseReplay();
+  by('replayReset').onclick=()=>seekReplay(replayState.first);
   by('replayBack').onclick=()=>seekReplay(replayState.sample-Math.round(replayRate));
   by('replayNext').onclick=()=>seekReplay(replayState.sample+Math.round(replayRate));
   by('replaySpeed').onchange=()=>{if(replayState.animation!==null){pauseReplay();startReplay();}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseReplay();},{signal:lifecycle.signal});
   const rawData=imported?Promise.resolve(imported.raw):decodeAcceleration(JSON.parse(by('replay-'+recordingKey).textContent));
-  rawData.then(async raw=>{
-    if(lifecycle.signal.aborted) return;
-    by('replayRange').textContent='Preparing cumulative bead positions from the first sample...';
-    const checkpoints=await prepareReplayMotion(raw);
+  rawData.then(raw=>{
     if(lifecycle.signal.aborted) return;
     replayState.raw=raw;
-    replayState.checkpoints=checkpoints;
-    replayState.motion=createReplayMotion(raw,replayRate);
     replayState.loading=false;
+    selectReplayMotion();
     repaintReplayRange();
   }).catch(error=>{
     if(lifecycle.signal.aborted) return;
@@ -1457,6 +1479,7 @@ by('rangeReset').click();
 initializeRotation();
 return ()=>{
   lifecycle.abort();
+  replayState.preparation?.abort();
   pauseReplay();
   if(redrawId!==null) cancelAnimationFrame(redrawId);
 };
