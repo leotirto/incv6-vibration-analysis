@@ -1401,6 +1401,7 @@ const replaySegments={
 };
 const replayPatternLimitHz=70;
 const stageVideoDriveHz=60;
+const stageVideoPeaks=new Map();
 const transportTrialReference='In the Y-axis-only transport test, lengthwise bands were observed after 20 cycles. The driving frequency and the cycle when bands first appeared are unknown.';
 function completedReplaySpectrum(sample){
   const length=D.length||Math.round(8*replayRate);
@@ -1439,6 +1440,8 @@ function peakRatio(windowIndex,{mode,column}){
   return rangeAmplitude.getFloat32((windowIndex*M.length+column)*4,true)/mode[5];
 }
 function stageVideoZPeak(windowIndex){
+  const cached=stageVideoPeaks.get(windowIndex);
+  if(cached) return cached;
   const length=D.length||Math.round(8*replayRate);
   const spacing=replayRate/length;
   if(replayRate/2<=stageVideoDriveHz+spacing+2) return null;
@@ -1474,7 +1477,20 @@ function stageVideoZPeak(windowIndex){
   const noise=Math.max(percentile(sortedNumbers(background),.5),1e-20);
   const prominence=20*Math.log10(Math.max(peak,1e-20)/noise);
   const qualifies=peak>nearby[best-1]&&peak>nearby[best+1]&&peak>1e-9&&prominence>=6;
-  return {frequency,peak,prominence,qualifies};
+  const measured={frequency,peak,prominence,qualifies};
+  stageVideoPeaks.set(windowIndex,measured);
+  return measured;
+}
+function stageVideoCoverage(windowIndex){
+  const length=D.length||Math.round(8*replayRate);
+  const earliestCenter=replayState.first+Math.floor(length/2);
+  let firstMatch=windowIndex;
+  while(firstMatch>0&&W[firstMatch-1][0]>=earliestCenter&&stageVideoZPeak(firstMatch-1)?.qualifies){
+    firstMatch--;
+  }
+  // Adjacent FFT windows overlap. Count their covered span once.
+  const coverage=length+W[windowIndex][0]-W[firstMatch][0];
+  return {seconds:coverage/replayRate,strength:1-Math.exp(-coverage/(3*length))};
 }
 function transportPattern(plate){
   const {first,last,transport}=replayState;
@@ -1528,8 +1544,8 @@ function showReplayModelFlags(){
     trial.textContent=transportTrialReference;
   }else if(seatedSix){
     trial.textContent=seatedReference==='speaker17'
-      ?'The seated speaker trial showed rings at about 17 Hz. The replay uses the 16.9 Hz model threshold and spacing.'
-      :'The 60 Hz Z-axis stage video shows concentric bands in one clearly visible well from the start of the 6.9 s clip. It gives no calibrated acceleration or spacing.'+
+      ?'The seated replay assumes nest contact under all six well bottoms. The speaker trial showed rings at about 17 Hz. The replay uses the 16.9 Hz model threshold and spacing.'
+      :'In the 60 Hz Z-axis stage test, only one well bottom touched the vibrating surface and showed rings. The seated replay assumes nest contact under all six well bottoms. Ring buildup is illustrative because the clip begins with rings already visible.'+
         (seatedReference==='auto'?' Auto gives priority to the 16.9 Hz speaker reference when its model checks pass.':' The stage check requires a Z-axis peak near 60 Hz with at least 6 dB of local prominence.');
   }
   if(segment==='moving'){note.textContent=replaySegments.moving.note;return;}
@@ -1568,9 +1584,10 @@ function showReplayModelFlags(){
   if(seatedSix&&seatedReference!=='speaker17'&&!speaker){
     const observed=stageVideoZPeak(index);
     if(observed?.qualifies){
-      replayState.pattern={shape:'rings',surfaceRings:5,wellIndex:5};
+      const {seconds,strength}=stageVideoCoverage(index);
+      replayState.pattern={shape:'rings',guideRings:5,strength};
       patternNote.hidden=false;
-      patternNote.textContent='60 Hz Z-axis video reference · '+fmt(observed.frequency,3)+' Hz measured Z peak · '+fmt(observed.peak,6)+' m/s² · '+fmt(observed.prominence,1)+' dB above local background. Rings are surface guides in representative well B3.';
+      patternNote.textContent='60 Hz Z-axis stage reference · '+fmt(observed.frequency,3)+' Hz measured Z peak · '+fmt(observed.peak,6)+' m/s² · '+fmt(observed.prominence,1)+' dB above local background. Consecutive matching windows cover '+fmt(seconds,1)+' s. Illustrative rings build in all six wells.';
       return;
     }
     if(seatedReference==='stage60'){
@@ -1662,8 +1679,8 @@ function drawReplayWell(){
   el.dataset.pattern=shape;
   el.dataset.grid=shape==='grid'?'on':'off';
   const plateLabel=plateLayout?wells.length+' '+(circular?'circular':'rectangular')+' wells in '+plateLayout.rows+' rows and '+plateLayout.columns+' columns. ':'';
-  el.setAttribute('aria-label',plateLabel+(pattern?.surfaceRings
-    ?'60 Hz stage video reference with illustrative surface rings in well B3'
+  el.setAttribute('aria-label',plateLabel+(pattern?.guideRings
+    ?'60 Hz stage reference with illustrative ring buildup in all six wells'
     :pattern
     ?'Illustrative bead '+shape+' with '+fmt(spacing,2)+' millimeter modeled spacing'
     :seated?'Illustrative small bead motion in seated wells':'Illustrative bead motion driven by recorded acceleration'));
@@ -1674,11 +1691,9 @@ function drawReplayWell(){
   wells.forEach((well,index)=>drawBeadWell(ctx,well,frame,index));
 }
 function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
-  const {circular,z,spacing,seated,driftX,driftY,points,multiwell}=frame;
-  const focus=frame.pattern?.wellIndex;
-  const pattern=focus===undefined||focus===wellIndex?frame.pattern:null;
+  const {circular,z,pattern,spacing,seated,driftX,driftY,points,multiwell}=frame;
   const shape=pattern?.shape||'none';
-  const surfaceRings=pattern?.surfaceRings;
+  const guideRings=pattern?.guideRings;
   ctx.save();ctx.translate(x,y);
   const outline=()=>{
     ctx.beginPath();
@@ -1692,16 +1707,16 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
   ctx.globalAlpha=.42+.54*Math.abs(z);
   ctx.lineWidth=multiwell?1+1.4*Math.abs(z):1.5+3*Math.abs(z);
   ctx.stroke();ctx.globalAlpha=1;
-  const pitch=surfaceRings?halfHeight*.8/surfaceRings
+  const pitch=guideRings?halfHeight*.8/guideRings
     :pattern?2*halfHeight*spacing/Math.max(24,spacing*(shape==='rings'?4.6:2.6)):0;
   const strength=pattern?.strength??1;
   const margin=multiwell?Math.min(5,halfHeight*.1):5;
   const limitX=pitch?Math.floor((halfWidth-margin)/pitch):0;
-  const limitY=surfaceRings||(pitch?Math.floor((halfHeight-margin)/pitch):0);
+  const limitY=guideRings||(pitch?Math.floor((halfHeight-margin)/pitch):0);
   outline();ctx.clip();
   if(pattern){
-    ctx.strokeStyle=surfaceRings?'#f2bd86':'#75cabb';
-    ctx.globalAlpha=surfaceRings ? .72 : .27*strength;
+    ctx.strokeStyle=guideRings?'#f2bd86':'#75cabb';
+    ctx.globalAlpha=guideRings ? .32+.40*strength : .27*strength;
     ctx.lineWidth=1;
     ctx.beginPath();
     if(shape==='grid'){
@@ -1743,7 +1758,7 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
     }else if(shape==='bands'){
       px+=(initialX*halfWidth-px)*strength*.75;
       py+=(bandCoordinate(initialY*halfHeight,limitY)-py)*strength;
-    }else if(shape==='rings'&&!surfaceRings){
+    }else if(shape==='rings'){
       const r=halfHeight*Math.sqrt(radiusSq);
       if(r>0){
         const ring=bandCoordinate(r,limitY);
