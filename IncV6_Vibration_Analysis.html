@@ -9,6 +9,7 @@
 .replay-figure{margin:0}.replay-figure canvas{height:280px;background:#122a38;border-radius:10px}
 .replay-readout{min-width:0;border:1px solid var(--edge);border-radius:10px;padding:13px;background:#fafbf9}
 .replay-readout h3{font-size:.95rem;margin:12px 0 3px}
+#replayGridNote{margin-top:6px;color:#096855;font-weight:650}
 .replay-measures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0}
 .replay-measures div{background:#edf5f1;border-radius:7px;padding:7px 8px}
 .replay-measures dt{font-size:.78rem;color:var(--sub)}
@@ -105,18 +106,23 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </article></section>
 
 <section id="pattern"><h2>Recorded motion replay</h2>
-<p class="lead">Beads start from their initial positions at the beginning of the selected range and accumulate motion through its end. <a href="#rangeForm">Change the replay time range</a>.</p>
+<p class="lead">Set a time range and label it Moving, Set-down, or Seated. Beads start fresh for each range. The segment label is chosen by you. <a href="#rangeForm">Change the replay time range</a>.</p>
 <article id="replayPanel">
 <p class="status mono" id="replayRange" aria-live="polite">Loading recorded acceleration…</p>
 <div id="replayControls" hidden>
 <div class="tools replay-options">
+<label for="replaySegment">Segment<select id="replaySegment">
+<option value="moving">Moving on robot</option>
+<option value="setdown">Set-down at nest</option>
+<option value="seated">Seated in nest</option>
+</select></label>
 <label for="replayLabware">Labware<select id="replayLabware"></select></label>
 <label for="replayGain">Illustration sensitivity<select id="replayGain"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select></label>
 </div>
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Sensor X/Y drive cumulative motion in the plane. Sensor Z changes the outline. Drag slows the motion, and the modeled well walls constrain the beads.</figcaption>
+<figcaption id="replayWellCaption">Sensor X/Y drive cumulative motion. The seated 1-well grid uses spacing from the model file. It appears when a fully contained FFT window has completed and a mode exceeds its listed acceleration threshold with at least 6 dB of local prominence. The grid geometry is illustrative.</figcaption>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -126,8 +132,9 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div><dt>Sensor Z</dt><dd id="replayZ"></dd></div>
 </dl>
 <p class="mono fine" id="replayTime"></p>
-<h3>Model flags near playhead</h3>
+<h3 id="replayModeHeading">Moving / robot transport</h3>
 <p class="fine" id="replayModeNote"></p>
+<p class="fine" id="replayGridNote" hidden></p>
 <div id="replayModeTable" class="scroll" hidden><table>
 <thead><tr><th scope="col">Mode</th><th scope="col">Target</th><th scope="col">Peak / threshold</th><th scope="col">Spacing</th></tr></thead>
 <tbody id="replayModeRows"></tbody>
@@ -1086,10 +1093,11 @@ const replayRate=fs;
 const replayStep=1/replayRate;
 const replayScrub=by('replayScrub');
 const replayPlate=by('replayLabware');
+const replaySegment=by('replaySegment');
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
   motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
-  frameAt:0, fromSample:0, screenWindow:null
+  frameAt:0, fromSample:0, screenWindow:null, gridMode:null
 };
 function createReplayMotion(raw,rate,origin){
   const count=245;
@@ -1205,7 +1213,7 @@ function createReplayMotion(raw,rate,origin){
       const x=initial[j]+gain*(projected[0]-initial[j]);
       const y=initial[j+1]+gain*(projected[1]-initial[j+1]);
       project(x,y,circular);
-      draw(projected[0],projected[1]);
+      draw(projected[0],projected[1],initial[j],initial[j+1]);
     }
   }
   return {width,advance,save,restore,drawPositions,index:()=>index,z:()=>-velocity[2]/dragTime};
@@ -1379,17 +1387,52 @@ function showReplaySample(){
   showReplayModelFlags();
   drawReplay();
 }
+const replaySegments={
+  moving:{heading:'Moving · robot transport',note:'Replay the selected transport samples. Use the three acceleration traces to inspect starts, stops, and turns.'},
+  setdown:{heading:'Set-down · nest contact'},
+  seated:{heading:'Seated · vibration screening'}
+};
+function seatedSpectrumAt(sample){
+  const length=D.length||Math.round(8*replayRate);
+  const afterCenter=length-1-Math.floor(length/2);
+  let low=0,high=W.length;
+  while(low<high){
+    const mid=Math.floor((low+high)/2);
+    if(W[mid][0]+afterCenter<=sample) low=mid+1;
+    else high=mid;
+  }
+  const complete=low-1;
+  return complete>=0&&W[complete][0]-Math.floor(length/2)>=replayState.first?complete:-1;
+}
+function setdownSummary(){
+  const {first,last,raw}=replayState;
+  const base=raw.baseline;
+  let max=-1,at=first;
+  for(let i=first;i<=last;i++){
+    const x=accelerationAt(0,i)-base[0],y=accelerationAt(1,i)-base[1],z=accelerationAt(2,i)-base[2];
+    const square=x*x+y*y+z*z;
+    if(square>max){max=square;at=i;}
+  }
+  return 'Peak acceleration relative to the recording reference was '+fmt(Math.sqrt(max),3)+' m/s² at '+replayClock(at)+' recorder time. This includes any change in sensor orientation relative to the fixed reference.';
+}
 function showReplayModelFlags(){
-  const plate=replayPlate.value;
-  const tested=/^(1|6) Well/.test(plate);
-  const index=rangeLo===rangeHi?-1:Math.max(rangeLo,Math.min(rangeHi-1,nearest(replayElapsed(replayState.sample))));
-  const key=index+'|'+plate;
+  const segment=replaySegment.value,plate=replayPlate.value;
+  const tested=/^(1|6) Well/.test(plate), oneWell=plate.startsWith('1 Well');
+  const index=segment==='seated'?seatedSpectrumAt(replayState.sample):-1;
+  const key=[segment,plate,index,replayState.first,replayState.last].join('|');
   if(replayState.screenWindow===key) return;
   replayState.screenWindow=key;
-  const note=by('replayModeNote'), table=by('replayModeTable');
-  if(index===-1){
-    note.textContent='No FFT window center falls inside this range. The raw replay still runs.';
-    table.hidden=true;
+  replayState.gridMode=null;
+  const note=by('replayModeNote'),table=by('replayModeTable'),gridNote=by('replayGridNote');
+  by('replayModeHeading').textContent=replaySegments[segment].heading;
+  table.hidden=true;
+  gridNote.hidden=true;
+  if(segment==='moving'){note.textContent=replaySegments.moving.note;return;}
+  if(segment==='setdown'){note.textContent=setdownSummary();return;}
+  if(index<0){
+    note.textContent=seatedSpectrumAt(replayState.last)<0
+      ?'No fully contained FFT window in this range. Choose at least 8 seconds of seated data.'
+      :'Waiting for the first fully contained FFT window to finish. The beads start in their initial layout.';
     return;
   }
   const flagged=[];
@@ -1399,12 +1442,22 @@ function showReplayModelFlags(){
     if(rangeFlags.charCodeAt(k)===3) flagged.push([m,rangeAmplitude.getFloat32(k*4,true)/m[5]]);
   });
   flagged.sort((a,b)=>b[1]-a[1]);
-  const coverage=tested?'Modes at or below 70 Hz, following the speaker test.':'All listed modes. The speaker test did not cover this geometry.';
+  const coverage=tested?'Screening up to 70 Hz, following the speaker test.':'All resolvable modes for this labware.';
   const count=flagged.length;
-  note.textContent='FFT center '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
+  note.textContent='Completed FFT centered at '+clock(W[index][1])+' · '+count+(count===1?' flag. ':' flags. ')+coverage+(count>3?' Top three shown.':'');
   rows('replayModeRows',flagged.slice(0,3).map(([m,ratio])=>row([m[1],fmt(m[2],1)+' Hz',fmt(ratio,2)+'×',fmt(m[3],2)+' mm'])));
   table.hidden=count===0;
+  if(!oneWell) return;
+  gridNote.hidden=false;
+  if(!count){
+    gridNote.textContent='Grid off. No eligible 1-well mode passed both checks in this window.';
+    return;
+  }
+  const [mode,ratio]=flagged[0];
+  replayState.gridMode=mode;
+  gridNote.textContent='Illustrative grid · mode '+mode[1]+' at '+fmt(mode[2],1)+' Hz · '+fmt(mode[3],2)+' mm spacing. Peak '+fmt(ratio,2)+'× the model threshold.';
 }
+
 function drawReplay(){
   if(!replayState.motion||replayState.loading||replayState.first>replayState.last) return;
   drawReplayWell();
@@ -1435,14 +1488,40 @@ function drawReplayWell(){
   outline();ctx.fillStyle=gradient;ctx.fill();
   ctx.strokeStyle=z<0?'#a1bfdb':'#a4e5d4';
   ctx.globalAlpha=.42+.54*Math.abs(z);ctx.lineWidth=1.5+3*Math.abs(z);ctx.stroke();ctx.globalAlpha=1;
+  const mode=replayState.gridMode;
+  const pitch=mode?2*halfHeight*mode[3]/Math.max(24,mode[3]*2.6):0;
+  const limitX=pitch?Math.floor((halfWidth-5)/pitch):0;
+  const limitY=pitch?Math.floor((halfHeight-5)/pitch):0;
+  el.dataset.grid=pitch?'on':'off';
+  el.setAttribute('aria-label',pitch
+    ?'Illustrative seated 1-well bead grid with '+fmt(mode[3],2)+' millimeter modeled spacing'
+    :'Illustrative bead motion driven by recorded acceleration');
   ctx.save();outline();ctx.clip();
+  if(pitch){
+    ctx.strokeStyle='#75cabb55';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    for(let i=-limitX;i<=limitX;i++){
+      ctx.moveTo(i*pitch,-halfHeight);ctx.lineTo(i*pitch,halfHeight);
+    }
+    for(let i=-limitY;i<=limitY;i++){
+      ctx.moveTo(-halfWidth,i*pitch);ctx.lineTo(halfWidth,i*pitch);
+    }
+    ctx.stroke();
+  }
   ctx.fillStyle='#a8e9db';
   ctx.beginPath();
-  replayState.motion.drawPositions(circular,gain,(x,y)=>{
-    const px=halfWidth*x,py=halfHeight*y;
+  function gridCoordinate(value,limit){
+    const target=pitch*Math.max(-limit,Math.min(limit,Math.round(value/pitch)));
+    return target+Math.max(-pitch*.11,Math.min(pitch*.11,(value-target)*.18));
+  }
+  replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>{
+    const px=pitch?gridCoordinate(initialX*halfWidth,limitX):x*halfWidth;
+    const py=pitch?gridCoordinate(initialY*halfHeight,limitY):y*halfHeight;
     const dot=height<230?1.15:1.4;
     ctx.moveTo(px+dot,py);ctx.arc(px,py,dot,0,2*Math.PI);
   });
+
   ctx.fill();ctx.restore();
 }
 function drawReplayWave(){
@@ -1474,6 +1553,7 @@ function initializeReplay(){
   for(const label of plates) replayPlate.append(new Option(label,label));
   replayPlate.value=plates.find(p=>p.startsWith('1 Well'))||plates[0];
   replayPlate.onchange=()=>{showReplayModelFlags();drawReplayWell();};
+  replaySegment.onchange=()=>{pauseReplay();showReplayModelFlags();drawReplayWell();};
   by('replayGain').onchange=drawReplayWell;
   replayScrub.oninput=()=>seekReplay(replayState.first+Number(replayScrub.value));
   by('replayPlay').onclick=()=>replayState.animation===null?startReplay():pauseReplay();
