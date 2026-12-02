@@ -123,7 +123,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
-<figcaption id="replayWellCaption">Moving and set-down replay cumulative bead motion from the selected range. Band illustration adds lengthwise bands for the rectangular 1-well. Seated wells stay fixed, with small bead oscillations around the initial layout. Pattern illustrations use the listed model spacing and require a fully contained FFT window above the mode threshold with at least 6 dB of local prominence.</figcaption>
+<figcaption id="replayWellCaption">Each well in the schematic uses the same recording. Moving and set-down replay cumulative bead motion. Seated wells stay fixed. Pattern illustrations require a fully contained FFT window above the mode threshold with at least 6 dB of local prominence.</figcaption>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -1525,6 +1525,40 @@ function drawReplay(){
   drawReplayWell();
   drawReplayWave();
 }
+const replayPlateLayouts={
+  '8 Well Rectangular':{rows:2,columns:4,circular:false},
+  '6 Well Microplate Circular':{rows:2,columns:3,circular:true},
+  '12 Well Microplate Circular':{rows:3,columns:4,circular:true}
+};
+function drawReplayPlate(ctx,width,height,{rows,columns,circular}){
+  const plateWidth=Math.min(width-20,(height-24)*1.51);
+  const plateHeight=plateWidth/1.51;
+  const left=-plateWidth/2,top=-plateHeight/2;
+  const labelSpace=Math.min(25,plateHeight*.125);
+  const edgeSpace=Math.min(11,plateHeight*.055);
+  const cellWidth=(plateWidth-labelSpace-edgeSpace)/columns;
+  const cellHeight=(plateHeight-labelSpace-edgeSpace)/rows;
+  const circleRadius=Math.min(cellWidth,cellHeight)*.445;
+  const halfWidth=circular?circleRadius:cellWidth*.455;
+  const halfHeight=circular?circleRadius:cellHeight*.435;
+  ctx.beginPath();ctx.roundRect(left,top,plateWidth,plateHeight,Math.min(13,plateHeight*.06));
+  ctx.fillStyle='#183443';ctx.fill();
+  ctx.strokeStyle='#597a86';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle='#b9d2d6';
+  ctx.font='600 '+Math.max(9,Math.min(12,plateHeight*.062))+'px system-ui';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const wells=[];
+  for(let row=0;row<rows;row++){
+    const y=top+labelSpace+(row+.5)*cellHeight;
+    ctx.fillText(String.fromCharCode(65+row),left+labelSpace*.58,y);
+    for(let col=0;col<columns;col++){
+      const x=left+labelSpace+(col+.5)*cellWidth;
+      if(row===0) ctx.fillText(String(col+1),x,top+labelSpace*.58);
+      wells.push({x,y,halfWidth,halfHeight});
+    }
+  }
+  return wells;
+}
 function drawReplayWell(){
   const el=by('replayWell');
   const {width,height}=el.getBoundingClientRect();
@@ -1534,38 +1568,55 @@ function drawReplayWell(){
   const ctx=el.getContext('2d');
   ctx.setTransform(ratio,0,0,ratio,0,0);
   ctx.translate(width/2,height/2);
-  const circular=replayPlate.value.includes('Circular');
+  const plateLayout=replayPlateLayouts[replayPlate.value];
+  const circular=plateLayout?.circular??replayPlate.value.includes('Circular');
   const radius=Math.min((height-44)/2,(width-45)/2);
-  const halfWidth=circular?radius:Math.min(width*.43,radius*1.66);
-  const halfHeight=circular?radius:radius*.75;
-  const outline=()=>{
-    ctx.beginPath();
-    if(circular) ctx.arc(0,0,radius,0,2*Math.PI);
-    else ctx.roundRect(-halfWidth,-halfHeight,halfWidth*2,halfHeight*2,Math.min(15,halfHeight*.2));
-  };
+  const wells=plateLayout?drawReplayPlate(ctx,width,height,plateLayout):[{
+    x:0,y:0,
+    halfWidth:circular?radius:Math.min(width*.43,radius*1.66),
+    halfHeight:circular?radius:radius*.75
+  }];
   const gain=Number(by('replayGain').value);
   const z=Math.tanh(gain*replayState.motion.z()/2);
-  const gradient=ctx.createLinearGradient(0,-halfHeight,0,halfHeight);
-  gradient.addColorStop(0,'#214b59');gradient.addColorStop(1,'#142e3c');
-  outline();ctx.fillStyle=gradient;ctx.fill();
-  ctx.strokeStyle=z<0?'#a1bfdb':'#a4e5d4';
-  ctx.globalAlpha=.42+.54*Math.abs(z);ctx.lineWidth=1.5+3*Math.abs(z);ctx.stroke();ctx.globalAlpha=1;
   const pattern=replayState.pattern;
   const shape=pattern?.shape||'none';
   const spacing=pattern?.mode[3]||0;
-  const pitch=pattern?2*halfHeight*spacing/Math.max(24,spacing*(shape==='rings'?4.6:2.6)):0;
-  const limitX=pitch?Math.floor((halfWidth-5)/pitch):0;
-  const limitY=pitch?Math.floor((halfHeight-5)/pitch):0;
   const seated=replaySegment.value==='seated';
   const [responseX,responseY]=replayState.motion.plane();
   const driftX=-.035*Math.tanh(gain*responseX/2);
   const driftY=.035*Math.tanh(gain*responseY/2);
   el.dataset.pattern=shape;
   el.dataset.grid=shape==='grid'?'on':'off';
-  el.setAttribute('aria-label',pattern
+  const plateLabel=plateLayout?wells.length+' '+(circular?'circular':'rectangular')+' wells in '+plateLayout.rows+' rows and '+plateLayout.columns+' columns. ':'';
+  el.setAttribute('aria-label',plateLabel+(pattern
     ?'Illustrative bead '+shape+' with '+fmt(spacing,2)+' millimeter modeled spacing'
-    :seated?'Illustrative small bead motion in a seated well':'Illustrative bead motion driven by recorded acceleration');
-  ctx.save();outline();ctx.clip();
+    :seated?'Illustrative small bead motion in seated wells':'Illustrative bead motion driven by recorded acceleration'));
+  const points=[];
+  replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>points.push([x,y,initialX,initialY]));
+  const dot=height<230?1.15:1.4;
+  const frame={circular,z,pattern,shape,spacing,seated,driftX,driftY,points,dot,multiwell:!!plateLayout};
+  wells.forEach((well,index)=>drawBeadWell(ctx,well,frame,index));
+}
+function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
+  const {circular,z,pattern,shape,spacing,seated,driftX,driftY,points,multiwell}=frame;
+  ctx.save();ctx.translate(x,y);
+  const outline=()=>{
+    ctx.beginPath();
+    if(circular) ctx.arc(0,0,halfHeight,0,2*Math.PI);
+    else ctx.roundRect(-halfWidth,-halfHeight,halfWidth*2,halfHeight*2,Math.min(15,halfHeight*.2));
+  };
+  const gradient=ctx.createLinearGradient(0,-halfHeight,0,halfHeight);
+  gradient.addColorStop(0,'#214b59');gradient.addColorStop(1,'#142e3c');
+  outline();ctx.fillStyle=gradient;ctx.fill();
+  ctx.strokeStyle=z<0?'#a1bfdb':'#a4e5d4';
+  ctx.globalAlpha=.42+.54*Math.abs(z);
+  ctx.lineWidth=multiwell?1+1.4*Math.abs(z):1.5+3*Math.abs(z);
+  ctx.stroke();ctx.globalAlpha=1;
+  const pitch=pattern?2*halfHeight*spacing/Math.max(24,spacing*(shape==='rings'?4.6:2.6)):0;
+  const margin=multiwell?Math.min(5,halfHeight*.1):5;
+  const limitX=pitch?Math.floor((halfWidth-margin)/pitch):0;
+  const limitY=pitch?Math.floor((halfHeight-margin)/pitch):0;
+  outline();ctx.clip();
   if(pattern){
     ctx.strokeStyle='#75cabb';
     ctx.globalAlpha=.27*(pattern.strength??1);
@@ -1595,7 +1646,12 @@ function drawReplayWell(){
     const target=pitch*Math.max(-limit,Math.min(limit,Math.round(value/pitch)));
     return target+Math.max(-pitch*.11,Math.min(pitch*.11,(value-target)*.18));
   }
-  replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>{
+  const dot=multiwell?Math.max(.52,Math.min(1.1,Math.min(halfWidth,halfHeight)*.026)):frame.dot;
+  // Sample different beads in each cell so the full plate stays legible at replay scale.
+  const step=multiwell?3:1;
+  const offset=wellIndex*29;
+  for(let i=0;i<points.length;i+=step){
+    const [x,y,initialX,initialY]=points[(i+offset)%points.length];
     const radiusSq=circular?initialX*initialX+initialY*initialY:Math.max(Math.abs(initialX),Math.abs(initialY))**2;
     let px=(seated?initialX+driftX*(1-radiusSq):x)*halfWidth;
     let py=(seated?initialY+driftY*(1-radiusSq):y)*halfHeight;
@@ -1613,10 +1669,8 @@ function drawReplayWell(){
         py=initialY*halfHeight*ring/r;
       }
     }
-    const dot=height<230?1.15:1.4;
     ctx.moveTo(px+dot,py);ctx.arc(px,py,dot,0,2*Math.PI);
-  });
-
+  }
   ctx.fill();ctx.restore();
 }
 function drawReplayWave(){
