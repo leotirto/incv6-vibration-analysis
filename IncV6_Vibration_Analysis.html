@@ -1104,12 +1104,35 @@ function createReplayMotion(raw,rate,origin){
   const scale=.065;
   const rectStart=new Float64Array(coordinates),circleStart=new Float64Array(coordinates);
   const mobility=new Float64Array(count);
+  const radius=.95;
+  let seed=0x6f53a9cb;
+  function nextUniform(){
+    seed^=seed<<13;
+    seed^=seed>>>17;
+    seed^=seed<<5;
+    return (seed>>>0)/4294967296;
+  }
   for(let i=0;i<count;i++){
     const n=i+1,u=(n*.754877666)%1,v=(n*.569840296)%1;
-    const phi=2*Math.PI*u,r=.95*Math.sqrt(v);
     rectStart[i*2]=.91*(2*u-1);rectStart[i*2+1]=.91*(2*v-1);
-    circleStart[i*2]=r*Math.cos(phi);circleStart[i*2+1]=r*Math.sin(phi);
     mobility[i]=.6+(n*.315099)%1*.4;
+
+    // Choose the candidate with the most room from existing beads.
+    // Area-uniform draws and a fixed seed keep the layout dispersed and resettable.
+    let bestDistance=-1;
+    for(let candidate=0;candidate<24;candidate++){
+      const angle=2*Math.PI*nextUniform(), r=radius*Math.sqrt(nextUniform());
+      const x=r*Math.cos(angle), y=r*Math.sin(angle);
+      let nearest=Infinity;
+      for(let j=0;j<i&&nearest>bestDistance;j++){
+        const dx=x-circleStart[j*2],dy=y-circleStart[j*2+1];
+        nearest=Math.min(nearest,dx*dx+dy*dy);
+      }
+      if(nearest>bestDistance){
+        bestDistance=nearest;
+        circleStart[i*2]=x;circleStart[i*2+1]=y;
+      }
+    }
   }
   const rect=rectStart.slice(),circle=circleStart.slice();
   const velocity=new Float64Array(3),pending=new Float64Array(2);
