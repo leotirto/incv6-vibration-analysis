@@ -20,6 +20,9 @@
 #replayLiquidSurface{height:152px;margin-top:9px}#replayLiquidResponse{margin-top:4px}
 .replay-x{color:#a45517;font-weight:750}.replay-y{color:#096855;font-weight:750}.replay-z{color:#166b9b;font-weight:750}
 .replay-scrub{display:grid;gap:3px;font-size:.84rem;font-weight:700;margin:12px 0 0}
+.replay-playback{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.replay-playback .tools,.replay-playback .replay-scrub{margin:0}
+.replay-playback .replay-scrub{flex:1 1 240px}
 #replayScrub{width:100%;min-width:0;margin:0;accent-color:var(--teal);cursor:pointer}
 #pattern .replay-options label,#pattern .replay-options select{max-width:100%;min-width:0}
 #cfdSection{padding-top:20px}#cfdSection select{width:min(100%,400px)}
@@ -132,6 +135,19 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div id="replayThresholdControl" hidden><label for="replayThresholdBasis">Threshold basis<select id="replayThresholdBasis"><option value="model">Supplied .txt</option><option value="force">49 µm · fixed-force preview</option></select></label></div>
 <label for="replayGain">Illustration sensitivity<select id="replayGain"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select></label>
 </div>
+<div class="replay-playback" role="group" aria-label="Bead simulation playback">
+<div class="tools">
+<button id="replayPlay" type="button" class="primary" disabled>Play</button>
+<button id="replayReset" type="button">Reset beads</button>
+<button id="replayBack" type="button">Back 1 s</button>
+<button id="replayNext" type="button">Forward 1 s</button>
+<label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
+</div>
+<div class="replay-scrub">
+<label for="replayScrub">Replay position</label>
+<input id="replayScrub" type="range" min="0" max="0" value="0" step="1">
+</div>
+</div>
 <div class="replay-layout">
 <figure class="replay-figure">
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
@@ -178,17 +194,6 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <canvas id="replayWave" role="img" aria-label="Raw X Y and Z acceleration in a one-second neighborhood of the playhead"></canvas>
 <figcaption><span class="replay-x">X</span>, <span class="replay-y">Y</span>, <span class="replay-z">Z</span>. Raw acceleration near the playhead, including gravity.</figcaption>
 </figure>
-<div class="replay-scrub">
-<label for="replayScrub">Replay position</label>
-<input id="replayScrub" type="range" min="0" max="0" value="0" step="1">
-</div>
-<div class="tools">
-<button id="replayPlay" type="button" class="primary" disabled>Play</button>
-<button id="replayReset" type="button">Reset beads</button>
-<button id="replayBack" type="button">Back 1 s</button>
-<button id="replayNext" type="button">Forward 1 s</button>
-<label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
-</div>
 <p class="fine">Playback holds the last frame. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The replay uses a fixed acceleration reference, illustrative drag, and motion scaling.</p>
 </div>
 </article>
