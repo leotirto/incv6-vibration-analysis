@@ -25,6 +25,23 @@
 .replay-playback .replay-scrub{flex:1 1 240px}
 #replayScrub{width:100%;min-width:0;margin:0;accent-color:var(--teal);cursor:pointer}
 #pattern .replay-options label,#pattern .replay-options select{max-width:100%;min-width:0}
+.culture-settings{border-top:1px solid var(--edge);margin:8px 0 14px;padding-top:6px}
+.culture-settings input{min-width:0;width:120px}
+.culture-settings select{max-width:100%}
+.culture-settings .tools{align-items:end}
+.culture-settings .tools>label{min-width:0;max-width:100%}
+.culture-settings .fine+.fine{margin-top:4px}
+.culture-settings details{margin:9px 0 0}
+.culture-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+.culture-legend[hidden],.tools[hidden],.tools label[hidden]{display:none}
+.culture-legend span::before{content:'';display:inline-block;width:.65em;height:.65em;margin-right:5px;border-radius:50%;background:var(--dot);border:1px solid #4c6674}
+.culture-legend span:first-child{--dot:#a7eadc}.culture-legend span:nth-child(2){--dot:#ffbd80}.culture-legend span:last-child{--dot:#8eb9ff}
+#cultureReadout{margin-top:8px}
+.culture-morphology{border-top:1px solid var(--edge);margin-top:12px;padding-top:10px}
+.culture-shapes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:320px}
+.culture-shapes figure{margin:5px 0}
+.culture-shapes canvas{width:100%;height:auto;background:var(--navy);border-radius:7px}
+.culture-shapes figcaption{margin:3px 0 0}
 #cfdSection{padding-top:20px}#cfdSection select{width:min(100%,400px)}
 #cfdCrossSection{height:225px;background:var(--navy);border-radius:9px}
 #cfdSurfacePlot{height:148px;background:var(--navy);border-radius:9px;margin-top:12px}
@@ -56,7 +73,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </section>
 
 <main class="wrap">
-<nav aria-label="Report sections"><a href="#overview">Findings</a><a href="#rotationPanel" id="rotationNav" hidden>Rotation and tilt</a><a href="#range">Analyze a time range</a><a href="#pattern">Recorded motion replay</a><a href="#cfdSection">Fluid pilots</a><a href="#timeline">Frequency by time</a><a href="#spectrum">Spectrum and shocks</a><a href="#theory">Cell-pattern comparison</a><a href="#method">Methods and sources</a></nav>
+<nav aria-label="Report sections"><a href="#pattern">Simulation</a><a href="#range">Time range</a><a href="#overview">Findings</a><a href="#rotationPanel" id="rotationNav" hidden>Rotation and tilt</a><a href="#timeline">Frequency timeline</a><a href="#spectrum">Spectrum and shocks</a><a href="#theory">Bead thresholds</a><a href="#cfdSection">Fluid pilots</a><a href="#method">Methods</a></nav>
 <section id="overview"><h2>What the recording shows</h2>
 <div class="cards">
 <div class="metric"><strong id="recordingPeaks">116.25 &amp; 232.50 Hz</strong><span>Strongest recurring narrowband regions in the run-average spectrum</span></div>
@@ -116,8 +133,8 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="scroll"><table><caption id="rangeModeCaption"></caption><thead><tr><th scope="col">Mode</th><th scope="col">Target (Hz)</th><th scope="col">Model threshold (m/s²)</th><th scope="col">Median peak (m/s²)</th><th scope="col">P95 peak (m/s²)</th><th scope="col">Max peak (m/s²)</th><th scope="col">Above threshold</th><th scope="col">Above threshold + 6 dB</th></tr></thead><tbody id="rangeModeRows"></tbody></table></div>
 </article></section>
 
-<section id="pattern"><h2>Recorded motion replay</h2>
-<p class="lead">Set a time range and label it Moving, Set-down, or Seated. Beads start fresh for each range. The segment label is chosen by you. <a href="#rangeForm">Change the replay time range</a>.</p>
+<section id="pattern"><h2>Cell and bead motion simulation</h2>
+<p class="lead">Choose a recording segment and labware, then replay beads or compare cell culture scenarios at different seeding ages. <a href="#rangeForm">Change the replay time range</a>.</p>
 <article id="replayPanel">
 <p class="status mono" id="replayRange" aria-live="polite">Loading recorded acceleration…</p>
 <div id="replayControls" hidden>
@@ -129,13 +146,46 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <option value="seated">Seated in nest</option>
 </select></label>
 <label for="replayLabware">Labware<select id="replayLabware"></select></label>
+<label for="cultureType">Cell type<select id="cultureType" aria-controls="cultureSettings"></select></label>
 <div id="replayRectPatternControl" hidden><label for="replayRectPattern">Rectangular pattern<select id="replayRectPattern"><option value="lines">Lengthwise lines</option><option value="grid">Grid</option></select></label></div>
 <div id="replaySeatedReferenceControl" hidden><label for="replaySeatedReference">Seated 6-well reference<select id="replaySeatedReference"><option value="modes">Supplied .txt modes</option><option value="auto">Auto · experimental references first</option><option value="speaker17">~17 Hz · speaker trial</option><option value="stage60">60 Hz Z · stage video</option></select></label></div>
 <div id="replayTargetControl" hidden><label for="replayTarget">Pattern frequency<select id="replayTarget"></select></label></div>
 <div id="replayThresholdControl" hidden><label for="replayThresholdBasis">Threshold basis<select id="replayThresholdBasis"><option value="model">Supplied .txt</option><option value="force">49 µm · fixed-force preview</option></select></label></div>
 <label for="replayGain">Illustration sensitivity<select id="replayGain"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select></label>
 </div>
-<div class="replay-playback" role="group" aria-label="Bead simulation playback">
+<div class="culture-settings" id="cultureSettings" hidden>
+<div class="tools">
+<label for="cultureState">Cell state<select id="cultureState"></select></label>
+<label for="cultureMedium">Medium<select id="cultureMedium"></select></label>
+<label for="cultureAge">Time since seeding at range start (min)<input id="cultureAge" type="number" min="0" max="10080" step="0.1" value="0"></label>
+<button id="cultureFresh" type="button">Fresh (0 min)</button>
+<button id="cultureFourHours" type="button">After 4 h</button>
+</div>
+<p class="fine" id="cultureMediumReadout"></p>
+<details>
+<summary>Cell, medium and fill assumptions</summary>
+<div>
+<p class="fine" id="cultureProfileNote"></p>
+<div class="tools">
+<label for="cultureDiameter">Cell diameter (µm)<input id="cultureDiameter" type="number" min="1" max="100" step="0.1"></label>
+<label for="cultureCellDensity">Cell density (kg/m³)<input id="cultureCellDensity" type="number" min="850" max="1350" step="1"></label>
+<label for="cultureFill">Fill per well (mL)<input id="cultureFill" type="number" min="0.01" step="0.01"></label>
+<label for="cultureMidpoint" id="cultureMidpointControl">Median time to attach after contact (h)<input id="cultureMidpoint" type="number" min="0.01" max="168" step="0.01" value="2"></label>
+<label for="cultureFixed" id="cultureFixedControl" hidden>Initially attached (%)<input id="cultureFixed" type="number" min="0" max="100" step="1" value="50"></label>
+<label for="cultureSpreadHalf" id="cultureSpreadHalfControl" hidden>Time to half spread after attachment (h)<input id="cultureSpreadHalf" type="number" min="0.01" max="168" step="0.01"></label>
+</div>
+<div class="tools" id="cultureCustom" hidden>
+<label for="cultureDensity">Medium density (kg/m³)<input id="cultureDensity" type="number" min="850" max="1350" step="1" value="1000"></label>
+<label for="cultureViscosity">Dynamic viscosity (mPa·s)<input id="cultureViscosity" type="number" min="0.2" max="10" step="0.001" value="1"></label>
+<label for="cultureTension">Surface tension (mN/m)<input id="cultureTension" type="number" min="20" max="90" step="0.1" value="72"></label>
+</div>
+<p class="fine">The age-based state uses estimated settling and an assumed attachment curve. Its default 2-hour median after bottom contact is a scenario setting for all adherent cell types. Before the selected range, the model assumes quiet incubation. During playback it accumulates motion and holds cells in place once attached.</p>
+<p class="fine">Spreading is a top-view illustration. The half-spread time controls how quickly attached cells approach the illustrated outline. Preset times and final footprints are scenario assumptions. For cells you explicitly set as already attached, spreading time is counted from seeding.</p>
+<p class="fine"><a href="https://doi.org/10.1016/j.jmbbm.2021.105024">Published culture-medium density and viscosity measurements</a></p>
+</div>
+</details>
+</div>
+<div class="replay-playback" role="group" aria-label="Simulation playback">
 <div class="tools">
 <button id="replayPlay" type="button" class="primary" disabled>Play</button>
 <button id="replayReset" type="button">Reset beads</button>
@@ -153,6 +203,8 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
 <figcaption id="replayWellCaption">Each well uses the same recording. A .txt pattern qualifies when the measured peak near its target exceeds its listed acceleration threshold. The notes list a 4-hour stabilization window. Crossing a threshold in one FFT window triggers the illustration and leaves formation time undetermined.</figcaption>
 <p id="replayBeadSpec" class="fine">Beads represent the 45–53 µm fluorescent orange polyethylene grade at 1.00 g/cm³ nominal density. A 49 µm midpoint bead has a calculated mass of 61.6 ng. Dots are enlarged for visibility. <a href="https://www.cospheric.com/UVPMSBO_fluorescent_orange_spheres_density100.htm">Cospheric UVPMS-BO-1.00</a></p>
+<p id="cultureCaption" class="fine" hidden>Cell outlines are enlarged in the plate view. The shape comparison shows relative size in µm. Settling, attachment and spreading are scenario estimates. <a href="#theory">See the bead threshold data</a>.</p>
+<p id="cultureLegend" class="fine culture-legend" hidden><span>Suspended</span><span>Bottom contact</span><span>Attached</span></p>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -162,6 +214,23 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div><dt>Sensor Z</dt><dd id="replayZ"></dd></div>
 </dl>
 <p class="mono fine" id="replayTime"></p>
+<div id="cultureReadout" hidden>
+<dl class="replay-measures">
+<div><dt>Time since seeding</dt><dd id="cultureAgeReadout"></dd></div>
+<div><dt>Modeled attached</dt><dd id="cultureAttached"></dd></div>
+<div><dt>Bottom contact</dt><dd id="cultureSettled"></dd></div>
+</dl>
+<p class="fine" id="cultureTimingNote"></p>
+</div>
+<div class="culture-morphology" id="cultureMorphology" hidden>
+<h3>Cell shape and size</h3>
+<div class="culture-shapes">
+<figure><canvas id="cultureSeedShape" width="152" height="96" role="img"></canvas><figcaption>At seeding</figcaption></figure>
+<figure><canvas id="culturePlayheadShape" width="152" height="96" role="img"></canvas><figcaption>At playhead</figcaption></figure>
+</div>
+<p class="fine" id="cultureShapeNote"></p>
+<p class="fine"><a id="cultureShapeSource">Cell reference</a></p>
+</div>
 <h3 id="replayModeHeading">Moving / robot transport</h3>
 <p class="fine" id="replayModeNote"></p>
 <p class="fine" id="replayTrialNote" hidden></p>
@@ -173,7 +242,8 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </table></div>
 </div>
 </div>
-<section class="replay-liquid" aria-labelledby="replayLiquidHeading">
+<details class="replay-liquid" open><summary>Liquid response and sensor traces</summary><div>
+<section aria-labelledby="replayLiquidHeading" style="padding-top:0">
 <h3 id="replayLiquidHeading">Media and estimated liquid response</h3>
 <p id="replayGeometry" class="fine"></p>
 <dl class="replay-measures">
@@ -187,18 +257,21 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <p id="replayLiquidResponse" class="fine mono"></p>
 <p id="replayLiquidLimit" class="fine" hidden>Estimated wall rise is large relative to the available liquid depth or freeboard. Read this frame qualitatively.</p>
 <p id="replayRadialFrequency" class="fine" hidden></p>
-<p class="fine">Uses the first lateral sloshing mode along each axis, with sensor X aligned to plate length and Y to width. Fluid assumptions are water-like density and surface tension, vertical walls, and a fixed 10% damping ratio. Sections use an enlarged vertical scale. Bead trajectories and the 60 Hz stage illustration remain empirical or schematic. <a href="https://doi.org/10.3390/app14114522">Lateral sloshing model reference</a></p>
+<p class="fine" id="replayLiquidModel"></p>
+<p class="fine"><a href="https://doi.org/10.3390/app14114522">Lateral sloshing model reference</a></p>
 </div>
 </section>
 <figure>
 <canvas id="replayWave" role="img" aria-label="Raw X Y and Z acceleration in a one-second neighborhood of the playhead"></canvas>
 <figcaption><span class="replay-x">X</span>, <span class="replay-y">Y</span>, <span class="replay-z">Z</span>. Raw acceleration near the playhead, including gravity.</figcaption>
 </figure>
-<p class="fine">Playback holds the last frame. Reset beads returns to the selected start and pauses. Pressing Play again after completion restarts that range with fresh beads. The replay uses a fixed acceleration reference, illustrative drag, and motion scaling.</p>
+</div></details>
+<p class="fine">Playback holds the last frame. Reset returns to the selected start and restores the chosen initial state. Play after completion repeats the same scenario.</p>
 </div>
 </article>
+</section>
 <section id="cfdSection" aria-labelledby="cfdHeading">
-<h3 id="cfdHeading">OpenFOAM fluid and tracer pilots</h3>
+<h2 id="cfdHeading">OpenFOAM fluid and tracer pilots</h2>
 <p class="fine" id="cfdAvailability">Loading saved solver results…</p>
 <article id="cfdPanel" hidden>
 <div class="tools">
@@ -227,7 +300,6 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </div>
 <p class="fine">Each run solves the motion of air and a water-like liquid offline using straight walls and an idealized wall wetting condition. The computed mean fill depth uses the modeled internal cross section. The approximate liquid replay above uses the nominal area listed by the labware manufacturer. The orange tracers stand in for the 45–53 µm polyethylene beads and follow liquid velocity. This tracer model omits bead contact, settling and surface trapping.</p>
 </article>
-</section>
 </section>
 
 <section id="timeline"><h2>Frequency by timestamp</h2>
@@ -578,6 +650,241 @@ self.onmessage=async ({data:{file,units,model}})=>{
 <script>
 'use strict';
 const by=id=>document.getElementById(id);
+const tCellSizeStudy='https://doi.org/10.1016/j.medengphy.2016.11.011';
+const cultureProfiles={
+  bead:{label:'Polyethylene beads · reference'},
+  'primary-resting':{label:'Primary T cells · resting',diameter:6.1,cellDensity:1080,medium:'tcell',shapeSource:tCellSizeStudy,
+    note:'Suspension profile. Size and density use published resting CD8⁺ cell examples from separate studies.'},
+  'primary-activated':{label:'Primary T cells · activated',diameter:9.7,cellDensity:1050,medium:'tcell',shapeSource:tCellSizeStudy,
+    note:'Suspension profile. Size and density use examples about two days after activation.'},
+  jurkat:{label:'Jurkat E6-1',diameter:15,cellDensity:1050,medium:'rpmi',shapeSource:'https://www.atcc.org/products/aii/tib-152',
+    note:'Suspension profile. Diameter is a scenario value within a published size range. Density is assumed. Reference medium is RPMI-1640 with 10% FBS.'},
+  hek293t:{label:'HEK-293T',diameter:16,cellDensity:1050,medium:'dmem',adherent:true,
+    shapeSource:'https://doi.org/10.1002/cm.21735',
+    spread:cultureSpreadShape('irregular, flattened outline',4,1.92,1.34,[.98,.84,1.10,.88,1.14,.73,.98,1.05,.81,1.06]),
+    note:'Adherent profile. Detached diameter is approximate and density is assumed. Reference medium is DMEM with 10% heat-inactivated FBS and the specified glutamine supplementation.'},
+  t47d:{label:'T-47D',diameter:18,cellDensity:1050,medium:'rpmi',adherent:true,
+    shapeSource:'https://pmc.ncbi.nlm.nih.gov/articles/PMC1285185/',
+    spread:cultureSpreadShape('rounded polygonal outline',3,1.68,1.45,[1,1.12,1.12,1,1.12,1.12]),
+    note:'Adherent profile. The rounded diameter is approximate and density is assumed. Reference medium is RPMI-1640 with 10% FBS and insulin. The fluid preset uses RPMI with 10% FBS reference measurements.'},
+  'cho-k1':{label:'CHO-K1',diameter:15,cellDensity:1050,medium:'f12k',adherent:true,
+    shapeSource:'https://doi.org/10.1002/bit.28095',
+    spread:cultureSpreadShape('elongated outline',1.5,2.35,.96,[1.1,.86,.91,.86,1.06,.83,.96,.86]),
+    note:'Adherent profile. Size and density are scenario assumptions. Reference medium is F-12K with 10% FBS.'}
+};
+const referenceFluid={density:1000,viscosity:1,tension:72};
+const cultureMedia={
+  water:{label:'Water-like reference',...referenceFluid,note:'Reference assumptions.'},
+  dmem:{label:'High-glucose DMEM + 10% FBS',density:1009,viscosity:.930,tension:72,
+    note:'Published density and viscosity for this reference formulation at 37 °C. Surface tension is assumed.'},
+  rpmi:{label:'RPMI-1640 + 10% FBS',density:1007,viscosity:.958,tension:72,
+    note:'Published density and viscosity for this reference formulation at 37 °C. Surface tension is assumed.'},
+  f12k:{label:'F-12K + 10% FBS',...referenceFluid,note:'Water-like estimates. Use Custom medium to enter measured properties.'},
+  tcell:{label:'T-cell medium · protocol-specific',...referenceFluid,note:'Water-like estimates. Use Custom medium to enter measured properties.'},
+  custom:{label:'Custom medium',note:'User-defined scenario properties.'}
+};
+const cultureColors=['#a7eadc','#ffbd80','#8eb9ff'];
+const culturePreferences={type:'bead',state:'age',medium:null,age:0,midpoint:2,fixed:50,
+  custom:{...referenceFluid},dimensions:new Map(),fills:new Map(),spreadHours:new Map()};
+const cultureStates={age:'Estimate from seeding age',mobile:'Unattached · settling allowed',
+  mixed:'Set initially attached fraction',attached:'Fully attached',suspended:'Suspension culture'};
+
+function formatCultureAge(seconds){
+  const tenths=Math.round(seconds*10);
+  const hours=Math.floor(tenths/36000),minutes=Math.floor(tenths/600)%60;
+  return (hours?hours+' h ':'')+minutes+' min '+((tenths%600)/10).toFixed(1)+' s';
+}
+
+function cultureSpreadShape(label,halfHours,x,y,radii){
+  const step=2*Math.PI/radii.length;
+  const vertices=radii.map((scale,i)=>[Math.cos(step*i),Math.sin(step*i),scale]);
+  // Compensate for the rounded joins so the outline starts at the suspended diameter.
+  const roundScale=1/(.75+.25*Math.cos(step));
+  return {label,halfHours,x,y,vertices,roundScale};
+}
+function appendCultureOutline(ctx,x,y,radius,shape,progress,angle=0){
+  if(!shape||progress<.001){
+    ctx.moveTo(x+radius,y);
+    ctx.arc(x,y,radius,0,2*Math.PI);
+    return;
+  }
+  const width=radius*(shape.roundScale+progress*(shape.x-shape.roundScale));
+  const height=radius*(shape.roundScale+progress*(shape.y-shape.roundScale));
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  const vertices=shape.vertices.map(([dirX,dirY,factor])=>{
+    const scale=1+progress*(factor-1);
+    const dx=width*scale*dirX,dy=height*scale*dirY;
+    return [x+dx*cos-dy*sin,y+dx*sin+dy*cos];
+  });
+  const first=vertices[0],last=vertices[vertices.length-1];
+  ctx.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);
+  vertices.forEach(([x,y],i)=>{
+    const next=vertices[(i+1)%vertices.length];
+    ctx.quadraticCurveTo(x,y,(x+next[0])/2,(y+next[1])/2);
+  });
+  ctx.closePath();
+}
+function drawCulturePreview(canvas,diameter,shape,progress,category,pixelsPerMicron,caption){
+  const ctx=canvas.getContext('2d');
+  const {width,height}=canvas;
+  ctx.clearRect(0,0,width,height);
+  ctx.fillStyle=cultureColors[category];
+  ctx.beginPath();
+  appendCultureOutline(ctx,width/2,37,diameter*pixelsPerMicron/2,shape,progress);
+  ctx.fill();
+
+  const left=12,y=height-14,right=left+10*pixelsPerMicron;
+  ctx.strokeStyle='#c6d7df';
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(left,y-2);ctx.lineTo(left,y+2);
+  ctx.moveTo(left,y);ctx.lineTo(right,y);
+  ctx.moveTo(right,y-2);ctx.lineTo(right,y+2);
+  ctx.stroke();
+  ctx.fillStyle='#d7e7e9';
+  ctx.font='10px system-ui';
+  ctx.fillText('10 µm',right+6,y+3);
+  canvas.setAttribute('aria-label',caption);
+}
+function mountCultureControls(getLayout,onChange){
+  const type=by('cultureType'), state=by('cultureState'), medium=by('cultureMedium');
+  const age=by('cultureAge'), diameter=by('cultureDiameter'), cellDensity=by('cultureCellDensity');
+  const fill=by('cultureFill'), midpoint=by('cultureMidpoint'), fixed=by('cultureFixed');
+  const spreadHalf=by('cultureSpreadHalf');
+  const density=by('cultureDensity'), viscosity=by('cultureViscosity'), tension=by('cultureTension');
+  const preferences=culturePreferences;
+  const profile=()=>cultureProfiles[type.value];
+  const plateKey=()=>by('replayLabware').value;
+  const mediumKey=()=>preferences.medium||profile().medium;
+  const dimensions=()=>preferences.dimensions.get(type.value)||profile();
+  const spreadHours=()=>preferences.spreadHours.get(type.value)??profile().spread?.halfHours;
+  let morphologyKey='';
+  function options(select,entries){
+    select.replaceChildren(...entries.map(([key,label])=>new Option(label,key)));
+  }
+  options(type,Object.entries(cultureProfiles).map(([key,{label}])=>[key,label]));
+  options(medium,Object.entries(cultureMedia).map(([key,{label}])=>[key,label]));
+  type.value=preferences.type;
+  function fluid(){
+    const key=mediumKey();
+    return key==='custom'?preferences.custom:cultureMedia[key];
+  }
+  function config(){
+    if(type.value==='bead') return null;
+    const layout=getLayout();
+    const fillMl=preferences.fills.get(plateKey())??layout?.fillMl??null;
+    const depthMm=layout&&fillMl!==null?1000*fillMl/layout.areaMm2:null;
+    const {density,viscosity,tension}=fluid();
+    const {diameter,cellDensity}=dimensions();
+    return {type:type.value,state:profile().adherent?preferences.state:'suspended',
+      ageSeconds:preferences.age*60,midpointSeconds:preferences.midpoint*3600,spreadHalfSeconds:(spreadHours()??0)*3600,
+      fixedFraction:preferences.fixed/100,diameter,cellDensity,fillMl,depthMm,density,viscosity,tension,
+      seated:by('replaySegment').value==='seated'};
+  }
+  function refresh(){
+    const live=type.value!=='bead';
+    for(const id of ['cultureSettings','cultureCaption','cultureLegend','cultureReadout','cultureMorphology']) by(id).hidden=!live;
+    by('replayBeadSpec').hidden=live;
+    by('replayWellCaption').hidden=live;
+    by('replayReset').textContent=live?'Reset cells':'Reset beads';
+    const transportPattern=by('replaySegment').querySelector('[value="moving-pattern"]');
+    transportPattern.textContent=live?'Moving on robot · pattern reference range':'Moving on robot · Pattern illustration';
+    if(!live) return;
+    const {adherent,note}=profile(), layout=getLayout();
+    const states=adherent?['age','mobile','mixed','attached']:['suspended'];
+    options(state,states.map(key=>[key,cultureStates[key]]));
+    state.value=adherent?preferences.state:'suspended';
+    medium.value=mediumKey();
+    age.value=preferences.age;
+    diameter.value=dimensions().diameter;
+    cellDensity.value=dimensions().cellDensity;
+    fill.value=preferences.fills.get(plateKey())??'';
+    fill.placeholder=layout?.fillMl??'Enter volume';
+    if(layout) fill.max=(layout.areaMm2*layout.wellDepthMm/1000).toFixed(2);
+    midpoint.value=preferences.midpoint;
+    spreadHalf.value=spreadHours()??'';
+    fixed.value=preferences.fixed;
+    density.value=preferences.custom.density;
+    viscosity.value=preferences.custom.viscosity;
+    tension.value=preferences.custom.tension;
+    by('cultureProfileNote').textContent=note;
+    by('cultureMidpointControl').hidden=state.value!=='age';
+    by('cultureFixedControl').hidden=state.value!=='mixed';
+    by('cultureSpreadHalfControl').hidden=!adherent;
+    by('cultureCustom').hidden=medium.value!=='custom';
+    const props=fluid();
+    by('cultureMediumReadout').textContent=props.density+' kg/m³ · '+props.viscosity.toFixed(3)+' mPa·s · '+props.tension+' mN/m. '+cultureMedia[medium.value].note;
+  }
+  function update(){
+    refresh();
+    onChange();
+  }
+  function setNumber(input,previous,save,allowEmpty=false){
+    input.onchange=()=>{
+      if(allowEmpty&&input.value==='') save(null);
+      else if(!input.validity.badInput&&Number.isFinite(input.valueAsNumber)){
+        save(Math.max(Number(input.min),Math.min(Number(input.max),input.valueAsNumber)));
+      }else save(previous());
+      update();
+    };
+  }
+  type.onchange=()=>{preferences.type=type.value;update();};
+  state.onchange=()=>{preferences.state=state.value;update();};
+  medium.onchange=()=>{preferences.medium=medium.value;update();};
+  setNumber(age,()=>preferences.age,value=>{preferences.age=value;});
+  setNumber(midpoint,()=>preferences.midpoint,value=>{preferences.midpoint=value;});
+  setNumber(spreadHalf,spreadHours,value=>{preferences.spreadHours.set(type.value,value);});
+  setNumber(fixed,()=>preferences.fixed,value=>{preferences.fixed=value;});
+  for(const [input,key] of [[diameter,'diameter'],[cellDensity,'cellDensity']]){
+    setNumber(input,()=>dimensions()[key],value=>{
+      const current=dimensions();
+      preferences.dimensions.set(type.value,{diameter:current.diameter,cellDensity:current.cellDensity,[key]:value});
+    });
+  }
+  for(const [input,key] of [[density,'density'],[viscosity,'viscosity'],[tension,'tension']]){
+    setNumber(input,()=>preferences.custom[key],value=>{preferences.custom[key]=value;});
+  }
+  setNumber(fill,()=>preferences.fills.get(plateKey())??null,value=>{
+    if(value===null) preferences.fills.delete(plateKey());
+    else preferences.fills.set(plateKey(),value);
+  },true);
+  by('cultureFresh').onclick=()=>{preferences.age=0;update();};
+  by('cultureFourHours').onclick=()=>{preferences.age=240;update();};
+  function showMorphology(config,suspended,settled,attached,meanSpread){
+    const {diameter}=config, {spread,shapeSource}=profile();
+    const category=attached?2:settled>suspended?1:0;
+    const percent=Math.round(meanSpread*100);
+    const key=[config.type,diameter,category,percent,config.spreadHalfSeconds].join('|');
+    if(key===morphologyKey) return;
+    morphologyKey=key;
+    const scale=Math.min(2.4,108/(diameter*(spread?.x??1)),54/(diameter*(spread?.y??1)));
+    const rounded=diameter+' µm rounded cell';
+    const current=attached&&spread
+      ?percent+'% of modeled spreading toward its '+spread.label+'.'
+      :spread?'Rounded cells before attachment.':'Rounded suspension cells retain their projected shape.';
+    drawCulturePreview(by('cultureSeedShape'),diameter,spread,0,0,scale,'At seeding, '+rounded);
+    drawCulturePreview(by('culturePlayheadShape'),diameter,spread,percent/100,category,scale,'At playhead. '+current);
+    by('cultureShapeNote').textContent=(attached
+      ?'Mean for attached cells · '+current
+      :current)+' Seed diameter '+diameter+' µm.';
+    by('cultureShapeSource').href=shapeSource;
+  }
+  function show(config,elapsed,{counts,meanSpread}){
+    if(!config) return;
+    const [suspended,settled,attached]=counts, total=suspended+settled+attached;
+    by('cultureAgeReadout').textContent=formatCultureAge(config.ageSeconds+elapsed);
+    by('cultureAttached').textContent=(100*attached/total).toFixed(attached===0||attached===total?0:1)+'%';
+    by('cultureSettled').textContent=Math.round(100*(settled+attached)/total)+'%';
+    const note=config.state==='suspended'?'Suspension culture can settle and remain mobile throughout replay.'
+      :config.state==='age'?'Illustrative attachment after bottom contact with a '+(config.midpointSeconds/3600)+' h median.'
+      :'Attachment starts at the selected fraction and stays fixed during replay.';
+    const missingDepth=config.depthMm===null&&attached<total?' Enter fill per well to estimate settling.':'';
+    by('cultureTimingNote').textContent=note+missingDepth;
+    showMorphology(config,suspended,settled,attached,meanSpread);
+  }
+  return {refresh,config,show};
+}
+
 function mountReport(recordingKey, imported){
 const lifecycle=new AbortController();
 const recordings={
@@ -1174,23 +1481,49 @@ const replayBeadMidpoint=(replayBeadGrade.minimumMicrons+replayBeadGrade.maximum
 const replayBeadMass=Math.PI/6*replayBeadGrade.densityKgPerM3*(replayBeadMidpoint*1e-6)**3;
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
-  motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,
+  motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,culture:null,cultureKey:'',
   frameAt:0, fromSample:0, screenWindow:null, pattern:null
 };
-function createReplayMotion(raw,rate,origin){
+const cultureReplay=mountCultureControls(()=>replayPlateLayouts[replayPlate.value],refreshReplayScenario);
+function refreshReplayScenario(){
+  pauseReplay();
+  selectReplayMotion();
+  if(replayState.motion) seekReplay(replayState.sample);
+}
+function createReplayMotion(raw,rate,origin,culture=null){
   const count=245;
   const coordinates=count*2;
   const width=5+2*coordinates;
   const stride=Math.max(1,Math.round(rate/40));
   const dt=1/rate;
-  const dragTime=.08;
+  const dragTime=culture?.viscosity ? .08*Math.max(.25,Math.min(2,1/culture.viscosity)) : .08;
   const decay=Math.exp(-dt/dragTime);
   const response=1-decay;
   // Visual scale in fractions of a well's half-span per modeled meter.
-  const scale=.065;
+  const scale=culture?.seated ? .013 : .065;
   const rectStart=new Float64Array(coordinates),circleStart=new Float64Array(coordinates);
   const mobility=new Float64Array(count);
   const radius=.95;
+  const bottomAt=culture?new Float64Array(count):null;
+  const anchorAt=culture?new Float64Array(count):null;
+  const spreadOffset=culture&&culture.state!=='age'?culture.ageSeconds:0;
+  if(culture){
+    const settlingMmPerSecond=1000*9.80665*(culture.cellDensity-culture.density)*(culture.diameter*1e-6)**2/(18*culture.viscosity*1e-3);
+    for(let i=0;i<count;i++){
+      const heightFraction=((i+1)*.38196601125)%1;
+      const contact=culture.depthMm!==null&&settlingMmPerSecond>0
+        ?heightFraction*culture.depthMm/settlingMmPerSecond:Infinity;
+      bottomAt[i]=contact-culture.ageSeconds;
+      const quantile=((i+1)*.41421356237)%1;
+      if(culture.state==='age'){
+        const wait=-culture.midpointSeconds*Math.log2(1-quantile);
+        anchorAt[i]=contact+wait-culture.ageSeconds;
+      }else{
+        const initiallyAnchored=culture.state==='attached'||(culture.state==='mixed'&&quantile<culture.fixedFraction);
+        anchorAt[i]=initiallyAnchored?0:Infinity;
+      }
+    }
+  }
   let seed=0x6f53a9cb;
   function nextUniform(){
     seed^=seed<<13;
@@ -1241,9 +1574,23 @@ function createReplayMotion(raw,rate,origin){
       projected[0]=Math.max(-limit,Math.min(limit,x));projected[1]=y;
     }
   }
+  function movingShare(i,from,to){
+    if(!culture||anchorAt[i]>=to) return 1;
+    if(anchorAt[i]<=from) return 0;
+    return (anchorAt[i]-from)/(to-from);
+  }
+  function category(i,time){
+    return anchorAt[i]<=time?2:bottomAt[i]<=time?1:0;
+  }
+  function spreadAt(i,time){
+    if(!culture.spreadHalfSeconds) return 0;
+    const attachedSeconds=time+spreadOffset-anchorAt[i];
+    return 1-2**(-attachedSeconds/culture.spreadHalfSeconds);
+  }
   function translate(positions,circular){
+    const to=(index-origin)/rate,from=(index-origin-stride)/rate;
     for(let i=0;i<count;i++){
-      const j=i*2,g=mobility[i];
+      const j=i*2,g=mobility[i]*movingShare(i,from,to);
       project(positions[j]+pending[0]*g,positions[j+1]+pending[1]*g,circular);
       positions[j]=projected[0];positions[j+1]=projected[1];
     }
@@ -1285,19 +1632,31 @@ function createReplayMotion(raw,rate,origin){
   }
   function drawPositions(circular,gain,draw){
     const points=circular?circle:rect,initial=circular?circleStart:rectStart;
+    const time=(index-origin)/rate,pendingStart=(index-origin-(index-origin)%stride)/rate;
     for(let i=0;i<count;i++){
-      const j=i*2,g=mobility[i];
+      const j=i*2,g=mobility[i]*movingShare(i,pendingStart,time);
       project(points[j]+pending[0]*g,points[j+1]+pending[1]*g,circular);
       const x=initial[j]+gain*(projected[0]-initial[j]);
       const y=initial[j+1]+gain*(projected[1]-initial[j+1]);
       project(x,y,circular);
-      draw(projected[0],projected[1],initial[j],initial[j+1]);
+      const status=culture?category(i,time):0;
+      draw(projected[0],projected[1],initial[j],initial[j+1],status,status===2?spreadAt(i,time):0);
     }
   }
-  return {width,advance,save,restore,drawPositions,index:()=>index,z:()=>-velocity[2]/dragTime,plane:()=>[-velocity[0]/dragTime,-velocity[1]/dragTime]};
+  function cultureSummary(){
+    const time=(index-origin)/rate,counts=[0,0,0];
+    let totalSpread=0;
+    for(let i=0;i<count;i++){
+      const status=category(i,time);
+      counts[status]++;
+      if(status===2) totalSpread+=spreadAt(i,time);
+    }
+    return {counts,meanSpread:counts[2]?totalSpread/counts[2]:0};
+  }
+  return {width,advance,save,restore,drawPositions,cultureSummary,index:()=>index,z:()=>-velocity[2]/dragTime,plane:()=>[-velocity[0]/dragTime,-velocity[1]/dragTime]};
 }
-function checkpointReplayMotion(raw,rate,first,last){
-  const motion=createReplayMotion(raw,rate,first);
+function checkpointReplayMotion(raw,rate,first,last,culture){
+  const motion=createReplayMotion(raw,rate,first,culture);
   const span=Math.max(1,Math.round(rate*4));
   const slots=1+Math.floor((last-first)/span);
   const snapshots=new Float64Array(slots*motion.width);
@@ -1307,9 +1666,9 @@ function checkpointReplayMotion(raw,rate,first,last){
   }
   return {span,snapshots};
 }
-function prepareReplayMotion(raw,first,last,signal){
+function prepareReplayMotion(raw,first,last,culture,signal){
   const code=createReplayMotion.toString()+'\n'+checkpointReplayMotion.toString()+
-    '\nself.onmessage=({data})=>{try{const result=checkpointReplayMotion(data.raw,data.rate,data.first,data.last);self.postMessage(result,[result.snapshots.buffer]);}catch(error){self.postMessage({error:error.message});}};';
+    '\nself.onmessage=({data})=>{try{const result=checkpointReplayMotion(data.raw,data.rate,data.first,data.last,data.culture);self.postMessage(result,[result.snapshots.buffer]);}catch(error){self.postMessage({error:error.message});}};';
   const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
   return new Promise((resolve,reject)=>{
     let worker;
@@ -1328,22 +1687,25 @@ function prepareReplayMotion(raw,first,last,signal){
       if(data.error) reject(new Error(data.error));
       else resolve(data);
     };
-    worker.postMessage({raw,rate:replayRate,first,last});
+    worker.postMessage({raw,rate:replayRate,first,last,culture});
   });
 }
 function selectReplayMotion(){
   const {raw,first,last}=replayState;
-  if(!raw || (replayState.origin===first&&replayState.preparedEnd===last)) return;
+  const culture=cultureReplay.config(),cultureKey=JSON.stringify(culture);
+  if(!raw || (replayState.origin===first&&replayState.preparedEnd===last&&replayState.cultureKey===cultureKey)) return;
   replayState.preparation?.abort();
   replayState.preparation=null;
   replayState.checkpoints=null;
   replayState.origin=first;
   replayState.preparedEnd=last;
-  replayState.motion=first<=last?createReplayMotion(raw,replayRate,first):null;
+  replayState.culture=culture;
+  replayState.cultureKey=cultureKey;
+  replayState.motion=first<=last?createReplayMotion(raw,replayRate,first,culture):null;
   if(last-first<Math.round(replayRate*4)) return;
   const prep=new AbortController();
   replayState.preparation=prep;
-  prepareReplayMotion(raw,first,last,prep.signal).then(checkpoints=>{
+  prepareReplayMotion(raw,first,last,culture,prep.signal).then(checkpoints=>{
     if(!prep.signal.aborted) replayState.checkpoints=checkpoints;
   }).catch(()=>{
     // Seeking still works by integrating directly if a worker is unavailable.
@@ -1359,7 +1721,7 @@ function positionReplay(index){
       motion.restore(checkpoints.snapshots,slot,anchor);
     }
   }else if(index<motion.index()){
-    motion=createReplayMotion(replayState.raw,replayRate,origin);
+    motion=createReplayMotion(replayState.raw,replayRate,origin,replayState.culture);
     replayState.motion=motion;
   }
   motion.advance(index);
@@ -1454,7 +1816,7 @@ function advanceReplay(now){
   else replayState.animation=requestAnimationFrame(advanceReplay);
 }
 function showReplaySample(){
-  const {first,last,sample}=replayState;
+  const {first,last,sample,culture,motion}=replayState;
   ['X','Y','Z'].forEach((axis,j)=>{by('replay'+axis).textContent=fmt(accelerationAt(j,sample),6);});
   replayScrub.value=String(sample-first);
   const time=replayClock(sample);
@@ -1462,6 +1824,7 @@ function showReplaySample(){
   by('replayTime').textContent=time+' recorder time · '+fmt(replayElapsed(sample),3)+' s from recording start';
   by('replayBack').disabled=sample===first;
   by('replayNext').disabled=sample===last;
+  if(culture) cultureReplay.show(culture,replayElapsed(sample)-replayElapsed(first),motion.cultureSummary());
   showReplayModelFlags();
   drawReplay();
 }
@@ -1590,6 +1953,20 @@ function setReplayTargets(){
 }
 function showReplayModelFlags(){
   const segment=replaySegment.value,plate=replayPlate.value;
+  if(replayState.culture){
+    const key='culture|'+segment;
+    if(replayState.screenWindow===key) return;
+    replayState.screenWindow=key;
+    replayState.pattern=null;
+    by('replayModeHeading').textContent=segment==='seated'?'Seated · nest vibration'
+      :segment==='setdown'?'Set-down · nest contact':'Moving · robot transport';
+    by('replayModeNote').textContent=segment==='seated'
+      ?'This segment uses the selected nest samples and smaller illustrative motion for cells that can still move.'
+      :segment==='setdown'?'This segment uses the selected acceleration around contact with the nest.'
+      :'This segment uses the selected robot-transfer samples, including starts, stops and turns.';
+    for(const id of ['replayModeTable','replayGridNote','replayTrialNote','replayRectPatternControl','replaySeatedReferenceControl','replayThresholdControl','replayTargetControl','replayThresholdNote']) by(id).hidden=true;
+    return;
+  }
   const oneWell=plate.startsWith('1 Well'),sixWell=plate.startsWith('6 Well');
   const circular=plate.includes('Circular');
   const movingPattern=segment==='moving-pattern';
@@ -1727,19 +2104,18 @@ let replayLiquid=null;
 const fluidGravity=9.80665;
 const fluidCapillaryFactor=.072/1000;
 const firstCircularLateralRoot=1.841183781;
-function surfaceFrequency(k,depthMeters){
-  return Math.sqrt((fluidGravity*k+fluidCapillaryFactor*k**3)*Math.tanh(k*depthMeters));
+function surfaceFrequency(k,depthMeters,capillaryFactor){
+  return Math.sqrt((fluidGravity*k+capillaryFactor*k**3)*Math.tanh(k*depthMeters));
 }
-function computeLiquidResponse(layout,depthMm){
+function computeLiquidResponse(layout,depthMm,capillaryFactor,dampingRatio){
   const {first,last,raw}=replayState;
-  const dampingRatio=.10;
   const axes=[layout.wellLengthMm,layout.wellWidthMm].map((spanMm,axis)=>{
     const span=spanMm/1000;
     const k=layout.circular?2*firstCircularLateralRoot/span:Math.PI/span;
-    const omega=surfaceFrequency(k,depthMm/1000);
+    const omega=surfaceFrequency(k,depthMm/1000,capillaryFactor);
     // Project the static acceleration-induced tilt onto the first odd mode.
     const wallCoefficient=layout.circular?span/(firstCircularLateralRoot**2-1):4*span/Math.PI**2;
-    const gain=wallCoefficient/(fluidGravity+fluidCapillaryFactor*k*k);
+    const gain=wallCoefficient/(fluidGravity+capillaryFactor*k*k);
     const decay=dampingRatio*omega;
     const damped=omega*Math.sqrt(1-dampingRatio**2);
     const envelope=Math.exp(-decay/replayRate);
@@ -1763,25 +2139,31 @@ function drawReplayLiquid(){
   if(!replayState.motion) return;
   const layout=replayPlateLayouts[replayPlate.value];
   if(!layout) return;
-  const {first,last,sample}=replayState;
-  const key=[replayPlate.value,first,last].join('|');
+  const {first,last,sample,culture}=replayState;
+  const fill=culture?culture.fillMl:layout.fillMl;
+  const capillaryFactor=culture?culture.tension*1e-3/culture.density:fluidCapillaryFactor;
+  const dampingRatio=culture?Math.min(.85,.10*culture.viscosity*1000/culture.density):.10;
+  const key=[replayPlate.value,first,last,fill,capillaryFactor,dampingRatio,Boolean(culture)].join('|');
   if(replayLiquid?.key!==key){
-    const depth=layout.fillMl===null?null:1000*layout.fillMl/layout.areaMm2;
+    const depth=fill===null?null:1000*fill/layout.areaMm2;
     const footprint=fmt(layout.plateLengthMm,2)+' × '+fmt(layout.plateWidthMm,2)+' mm';
     const inside=layout.circular?'Ø '+fmt(layout.wellLengthMm,2)+' mm':fmt(layout.wellLengthMm,2)+' × '+fmt(layout.wellWidthMm,2)+' mm';
     by('replayGeometry').textContent=layout.reference+' · plate '+footprint+' · well '+inside+' × '+fmt(layout.wellDepthMm,2)+' mm deep · bottom area '+fmt(layout.areaMm2/100,2)+' cm².';
-    by('replayFill').textContent=depth===null?'Not specified':fmt(layout.fillMl,0)+' mL';
+    by('replayFill').textContent=depth===null?'Not specified':fill+' mL';
     by('replayDepth').textContent=depth===null?'—':fmt(depth,2)+' mm';
     by('replayLiquidMissing').hidden=depth!==null;
     by('replayLiquidDetails').hidden=depth===null;
-    const axes=depth===null?null:computeLiquidResponse(layout,depth);
+    by('replayLiquidModel').textContent='Uses first lateral sloshing modes, with sensor X aligned to plate length and Y to width. The sections use an enlarged vertical scale. '+(culture
+      ?'Uses the selected medium’s density and surface tension, with assumed damping scaled by kinematic viscosity. The motion replay uses a separate illustrative drag estimate.'
+      :'Uses water-like density and surface tension, vertical walls, and a fixed 10% damping ratio. Bead trajectories and the 60 Hz stage illustration are schematic.');
+    const axes=depth===null?null:computeLiquidResponse(layout,depth,capillaryFactor,dampingRatio);
     replayLiquid={key,depth,axes};
     if(axes){
       by('replayLiquidFrequencies').textContent='Estimated first lateral modes · X '+fmt(axes[0].frequency,2)+' Hz · Y '+fmt(axes[1].frequency,2)+' Hz';
       by('replayRadialFrequency').hidden=!layout.circular;
       if(layout.circular){
         const roots=[3.831706,7.015587,10.173468,13.323692,16.470630,19.615859];
-        const modes=roots.map((root,index)=>({index:index+1,frequency:surfaceFrequency(2000*root/layout.wellLengthMm,depth/1000)/(2*Math.PI)}));
+        const modes=roots.map((root,index)=>({index:index+1,frequency:surfaceFrequency(2000*root/layout.wellLengthMm,depth/1000,capillaryFactor)/(2*Math.PI)}));
         const closest=modes.reduce((best,mode)=>Math.abs(mode.frequency-30)<Math.abs(best.frequency-30)?mode:best);
         by('replayRadialFrequency').textContent='For a hypothetical 30 Hz surface response to the 60 Hz drive, the nearest estimated axisymmetric mode is '+fmt(closest.frequency,2)+' Hz (radial mode '+closest.index+'). This estimate uses a freely moving contact line.';
       }
@@ -1887,26 +2269,31 @@ function drawReplayWell(){
   const {circular}=plateLayout;
   const {wells,pixelsPerMm}=drawReplayPlate(ctx,width,height,plateLayout);
   const gain=Number(by('replayGain').value);
+  const {culture,motion}=replayState;
   const z=Math.tanh(gain*replayState.motion.z()/2);
   const pattern=replayState.pattern;
   const shape=pattern?.shape||'none';
   const spacing=pattern?.mode?.[3]||0;
-  const seated=replaySegment.value==='seated';
+  const seated=!culture&&replaySegment.value==='seated';
   const [responseX,responseY]=replayState.motion.plane();
   const driftX=-.035*Math.tanh(gain*responseX/2);
   const driftY=.035*Math.tanh(gain*responseY/2);
   el.dataset.pattern=shape;
   el.dataset.grid=shape==='grid'?'on':'off';
+  el.dataset.culture=culture?.type||'bead';
+  el.setAttribute('aria-describedby',culture?'cultureCaption cultureLegend':'replayWellCaption');
   const plateLabel=wells.length+' '+(circular?'circular':'rectangular')+' wells in '+plateLayout.rows+' rows and '+plateLayout.columns+' columns. ';
-  el.setAttribute('aria-label',plateLabel+(pattern?.guideRings
+  el.setAttribute('aria-label',plateLabel+(culture
+    ?'Illustrative '+cultureProfiles[culture.type].label+' motion driven by recorded acceleration'
+    :pattern?.guideRings
     ?'60 Hz stage reference with illustrative ring buildup in all six wells'
     :pattern
     ?'Illustrative bead '+shape+' with '+fmt(spacing,2)+' millimeter modeled spacing'
     :seated?'Illustrative small bead motion in seated wells':'Illustrative bead motion driven by recorded acceleration'));
   const points=[];
-  replayState.motion.drawPositions(circular,gain,(x,y,initialX,initialY)=>points.push([x,y,initialX,initialY]));
+  motion.drawPositions(circular,gain,(x,y,initialX,initialY,category,spread)=>points.push([x,y,initialX,initialY,category,spread]));
   const dot=height<230?1.15:1.4;
-  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,pixelsPerMm,multiwell:wells.length>1};
+  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,pixelsPerMm,multiwell:wells.length>1,culture};
   wells.forEach((well,index)=>drawBeadWell(ctx,well,frame,index));
 }
 function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
@@ -1955,8 +2342,6 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
     ctx.stroke();
     ctx.globalAlpha=1;
   }
-  ctx.fillStyle='#ffa456';
-  ctx.beginPath();
   function bandCoordinate(value,limit){
     const target=pitch*Math.max(-limit,Math.min(limit,Math.round(value/pitch)));
     return target+Math.max(-pitch*.11,Math.min(pitch*.11,(value-target)*.18));
@@ -1965,6 +2350,28 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
   // Sample different beads in each cell so the full plate stays legible at replay scale.
   const step=multiwell?3:1;
   const offset=wellIndex*29;
+  if(frame.culture){
+    const {diameter,type}=frame.culture;
+    const radius=dot*diameter/16;
+    const outline=cultureProfiles[type].spread;
+    for(const [category,color] of cultureColors.entries()){
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      for(let i=0;i<points.length;i+=step){
+        const pointIndex=(i+offset)%points.length;
+        const [x,y,,,status,spread]=points[pointIndex];
+        if(status!==category) continue;
+        const px=x*halfWidth,py=y*halfHeight;
+        const angle=2*Math.PI*(pointIndex*.61803398875%1);
+        appendCultureOutline(ctx,px,py,radius,outline,spread,angle);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle='#ffa456';
+  ctx.beginPath();
   const {minimumMicrons,maximumMicrons}=replayBeadGrade;
   for(let i=0;i<points.length;i+=step){
     const pointIndex=(i+offset)%points.length;
@@ -2021,12 +2428,13 @@ function initializeReplay(){
   for(const label of plates) replayPlate.append(new Option(label,label));
   replayPlate.value=plates.find(p=>p.startsWith('1 Well'))||plates[0];
   setReplayTargets();
-  replayPlate.onchange=()=>{setReplayTargets();showReplayModelFlags();drawReplayWell();drawReplayLiquid();};
+  cultureReplay.refresh();
+  replayPlate.onchange=()=>{setReplayTargets();cultureReplay.refresh();refreshReplayScenario();};
   replayTarget.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replayRectPattern.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replaySeatedReference.onchange=()=>{showReplayModelFlags();drawReplayWell();};
   replayThresholdBasis.onchange=()=>{showReplayModelFlags();drawReplayWell();};
-  replaySegment.onchange=()=>{pauseReplay();showReplayModelFlags();drawReplayWell();};
+  replaySegment.onchange=refreshReplayScenario;
   by('replayGain').onchange=drawReplayWell;
   replayScrub.oninput=()=>seekReplay(replayState.first+Number(replayScrub.value));
   by('replayPlay').onclick=()=>replayState.animation===null?startReplay():pauseReplay();
@@ -2066,17 +2474,19 @@ const headerTemplate=reportHeader.cloneNode(true);
 const mainTemplate=reportMain.cloneNode(true);
 const model=JSON.parse(by('dataset-original').textContent).modes.map(row=>row.slice(0,6));
 let currentHeader=reportHeader,currentMain=reportMain;
-let disposeReport=null,importedRecording=null;
+let disposeReport=null,disposeCfd=null,importedRecording=null;
 const initialKey=new URL(location.href).searchParams.get('recording');
 
 function showRecording(key){
   if(disposeReport){
     disposeReport();
+    disposeCfd?.();
     const header=headerTemplate.cloneNode(true),main=mainTemplate.cloneNode(true);
     currentHeader.replaceWith(header);currentMain.replaceWith(main);
     currentHeader=header;currentMain=main;
   }
   disposeReport=mountReport(key,key==='imported'?importedRecording:null);
+  disposeCfd=mountCfdReplay();
 }
 function switchRecording(key){
   const url=new URL(location.href);
@@ -2265,10 +2675,11 @@ function mountCfdReplay(){
     animation=requestAnimationFrame(advance);
   };
   by('cfdReset').onclick=()=>{pause();scrub.value='0';draw();};
-  new ResizeObserver(draw).observe(crossSection);
+  const observer=new ResizeObserver(draw);
+  observer.observe(crossSection);
   selectRun();
+  return ()=>{pause();observer.disconnect();};
 }
-mountCfdReplay();
 
 </script>
 </body></html>
