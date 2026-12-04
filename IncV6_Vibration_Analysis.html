@@ -42,6 +42,12 @@
 .culture-shapes figure{margin:5px 0}
 .culture-shapes canvas{width:100%;height:auto;background:var(--navy);border-radius:7px}
 .culture-shapes figcaption{margin:3px 0 0}
+.replay-surface{margin-top:14px;padding:10px 12px 11px;border:1px solid var(--edge);border-radius:9px;background:#f7f9f8}
+.replay-surface .tools{margin:6px 0}
+#replaySurfacePreview{height:118px;margin:7px 0;background:var(--navy);border-radius:7px}
+#replayPilotScrub{width:100%;min-width:0;accent-color:var(--teal)}
+#replayPilotControls .replay-scrub{margin-top:5px}
+.replay-surface [hidden]{display:none}
 #cfdSection{padding-top:20px}#cfdSection select{width:min(100%,400px)}
 #cfdCrossSection{height:225px;background:var(--navy);border-radius:9px}
 #cfdSurfacePlot{height:148px;background:var(--navy);border-radius:9px;margin-top:12px}
@@ -157,9 +163,12 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div class="tools">
 <label for="cultureState">Cell state<select id="cultureState"></select></label>
 <label for="cultureMedium">Medium<select id="cultureMedium"></select></label>
-<label for="cultureAge">Time since seeding at range start (min)<input id="cultureAge" type="number" min="0" max="10080" step="0.1" value="0"></label>
+<label for="cultureAge">Time since seeding at range start (min)<input id="cultureAge" type="number" min="0" max="40320" step="0.1" value="0"></label>
 <button id="cultureFresh" type="button">Fresh (0 min)</button>
 <button id="cultureFourHours" type="button">After 4 h</button>
+<label for="cultureMuscleStage" id="cultureMuscleStageControl" hidden>C2C12 culture stage<select id="cultureMuscleStage"><option value="growth">Growing myoblasts</option><option value="differentiate">Differentiation scenario</option></select></label>
+<label for="cultureDifferentiationStart" id="cultureDifferentiationStartControl" hidden>Differentiation started after seeding (days)<input id="cultureDifferentiationStart" type="number" min="0" max="28" step="0.1" value="2"></label>
+<button id="cultureDaySeven" type="button" hidden>After 7 days</button>
 </div>
 <p class="fine" id="cultureMediumReadout"></p>
 <details>
@@ -181,6 +190,7 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 </div>
 <p class="fine">The age-based state uses estimated settling and an assumed attachment curve. Its default 2-hour median after bottom contact is a scenario setting for all adherent cell types. Before the selected range, the model assumes quiet incubation. During playback it accumulates motion and holds cells in place once attached.</p>
 <p class="fine">Spreading is a top-view illustration. The half-spread time controls how quickly attached cells approach the illustrated outline. Preset times and final footprints are scenario assumptions. For cells you explicitly set as already attached, spreading time is counted from seeding.</p>
+<p class="fine" id="cultureMuscleNote" hidden>In the C2C12 differentiation scenario, the myotube illustration starts one day after the chosen differentiation start, then lengthens over four model days. These times are illustrative. The outline represents a fused group. The simulator counts cells from the seeding population and uses the medium selection for liquid properties.</p>
 <p class="fine"><a href="https://doi.org/10.1016/j.jmbbm.2021.105024">Published culture-medium density and viscosity measurements</a></p>
 </div>
 </details>
@@ -203,8 +213,19 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
 <figcaption id="replayWellCaption">Each well uses the same recording. A .txt pattern qualifies when the measured peak near its target exceeds its listed acceleration threshold. The notes list a 4-hour stabilization window. Crossing a threshold in one FFT window triggers the illustration and leaves formation time undetermined.</figcaption>
 <p id="replayBeadSpec" class="fine">Beads represent the 45–53 µm fluorescent orange polyethylene grade at 1.00 g/cm³ nominal density. A 49 µm midpoint bead has a calculated mass of 61.6 ng. Dots are enlarged for visibility. <a href="https://www.cospheric.com/UVPMSBO_fluorescent_orange_spheres_density100.htm">Cospheric UVPMS-BO-1.00</a></p>
-<p id="cultureCaption" class="fine" hidden>Cell outlines are enlarged in the plate view. The shape comparison shows relative size in µm. Settling, attachment and spreading are scenario estimates. <a href="#theory">See the bead threshold data</a>.</p>
+<p id="cultureCaption" class="fine" hidden>Cell outlines are enlarged in the plate view. Lighter liquid shading marks a higher surface. Settling, attachment and spreading are scenario estimates. <a href="#theory">See the bead threshold data</a>.</p>
 <p id="cultureLegend" class="fine culture-legend" hidden><span>Suspended</span><span>Bottom contact</span><span>Attached</span></p>
+<section class="replay-surface" aria-labelledby="replaySurfaceHeading">
+<h3 id="replaySurfaceHeading">Liquid waves</h3>
+<div class="tools"><label for="replaySurfaceSource">Wave source<select id="replaySurfaceSource"><option value="recorded">Recorded acceleration estimate</option><option value="pilot" disabled>OpenFOAM pilot</option></select></label></div>
+<p class="fine" id="replaySurfaceNote"></p>
+<canvas id="replaySurfacePreview" role="img" aria-label="Liquid surface departure from its mean level" aria-describedby="replaySurfaceReadout"></canvas>
+<p id="replaySurfaceReadout" class="fine mono"></p>
+<div id="replayPilotControls" hidden>
+<div class="replay-scrub"><label for="replayPilotScrub">Independent pilot time</label><input type="range" id="replayPilotScrub" min="0" max="0" step="1" value="0"></div>
+<div class="tools"><button id="replayPilotPlay" type="button">Play pilot at 0.1×</button></div>
+</div>
+</section>
 </figure>
 <div class="replay-readout">
 <p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
@@ -670,7 +691,16 @@ const cultureProfiles={
   'cho-k1':{label:'CHO-K1',diameter:15,cellDensity:1050,medium:'f12k',adherent:true,
     shapeSource:'https://doi.org/10.1002/bit.28095',
     spread:cultureSpreadShape('elongated outline',1.5,2.35,.96,[1.1,.86,.91,.86,1.06,.83,.96,.86]),
-    note:'Adherent profile. Size and density are scenario assumptions. Reference medium is F-12K with 10% FBS.'}
+    note:'Adherent profile. Size and density are scenario assumptions. Reference medium is F-12K with 10% FBS.'},
+  nih3t3:{label:'NIH/3T3 fibroblasts',diameter:16,cellDensity:1050,medium:'dmem',adherent:true,
+    shapeSource:'https://www.atcc.org/resources/application-notes/a-novel-nih-3t3-clonal-derivative-re-developed-as-a-cell-model-for-contact-inhibition-research',
+    spread:cultureSpreadShape('spindle-shaped fibroblast outline',2,2.65,.86,[1.13,.76,.93,.76,1.08,.73,1.03,.77]),
+    note:'Adherent mouse fibroblasts. Freshly seeded outlines are rounded and become spindle-shaped after modeled attachment. Seed diameter, density and spreading time are scenario assumptions.'},
+  c2c12:{label:'C2C12 muscle cells',diameter:15,cellDensity:1050,medium:'dmem',adherent:true,
+    shapeSource:'https://www.atcc.org/products/crl-1772',
+    spread:cultureSpreadShape('elongated myoblast outline',2.5,2.20,.92,[1.08,.84,.99,.86,1.04,.82,1.00,.86]),
+    myotube:cultureSpreadShape('elongated myotube outline',2.5,5.6,1.05,[1,.99,1,.99,1,.99,1,.99]),
+    note:'Adherent mouse skeletal myoblasts. The illustrated differentiation scenario shows elongated, fused myotubes after days of differentiation. Seed diameter, density and appearance timing are assumptions.'}
 };
 const referenceFluid={density:1000,viscosity:1,tension:72};
 const cultureMedia={
@@ -685,14 +715,15 @@ const cultureMedia={
 };
 const cultureColors=['#a7eadc','#ffbd80','#8eb9ff'];
 const culturePreferences={type:'bead',state:'age',medium:null,age:0,midpoint:2,fixed:50,
-  custom:{...referenceFluid},dimensions:new Map(),fills:new Map(),spreadHours:new Map()};
+  custom:{...referenceFluid},dimensions:new Map(),fills:new Map(),spreadHours:new Map(),
+  muscleStage:'growth',differentiationStartDays:2};
 const cultureStates={age:'Estimate from seeding age',mobile:'Unattached · settling allowed',
   mixed:'Set initially attached fraction',attached:'Fully attached',suspended:'Suspension culture'};
 
 function formatCultureAge(seconds){
   const tenths=Math.round(seconds*10);
-  const hours=Math.floor(tenths/36000),minutes=Math.floor(tenths/600)%60;
-  return (hours?hours+' h ':'')+minutes+' min '+((tenths%600)/10).toFixed(1)+' s';
+  const days=Math.floor(tenths/864000),hours=Math.floor(tenths/36000)%24,minutes=Math.floor(tenths/600)%60;
+  return (days?days+' d ':'')+(days||hours?hours+' h ':'')+minutes+' min '+((tenths%600)/10).toFixed(1)+' s';
 }
 
 function cultureSpreadShape(label,halfHours,x,y,radii){
@@ -701,6 +732,16 @@ function cultureSpreadShape(label,halfHours,x,y,radii){
   // Compensate for the rounded joins so the outline starts at the suspended diameter.
   const roundScale=1/(.75+.25*Math.cos(step));
   return {label,halfHours,x,y,vertices,roundScale};
+}
+function muscleFusionProgress(config,timeSinceSeeding){
+  if(config.muscleStage!=='differentiate') return 0;
+  const daysInDifferentiation=timeSinceSeeding/86400-config.differentiationStartDays;
+  return Math.max(0,Math.min(1,(daysInDifferentiation-1)/4));
+}
+function cultureMyotubeOutline(profile,fusion){
+  const {spread,myotube}=profile;
+  return {...myotube,x:spread.x+(myotube.x-spread.x)*fusion,y:spread.y+(myotube.y-spread.y)*fusion,
+    vertices:spread.vertices.map(([x,y,r],i)=>[x,y,r+(myotube.vertices[i][2]-r)*fusion])};
 }
 function appendCultureOutline(ctx,x,y,radius,shape,progress,angle=0){
   if(!shape||progress<.001){
@@ -724,7 +765,7 @@ function appendCultureOutline(ctx,x,y,radius,shape,progress,angle=0){
   });
   ctx.closePath();
 }
-function drawCulturePreview(canvas,diameter,shape,progress,category,pixelsPerMicron,caption){
+function drawCulturePreview(canvas,diameter,shape,progress,category,pixelsPerMicron,caption,showNuclei=false){
   const ctx=canvas.getContext('2d');
   const {width,height}=canvas;
   ctx.clearRect(0,0,width,height);
@@ -732,6 +773,15 @@ function drawCulturePreview(canvas,diameter,shape,progress,category,pixelsPerMic
   ctx.beginPath();
   appendCultureOutline(ctx,width/2,37,diameter*pixelsPerMicron/2,shape,progress);
   ctx.fill();
+  if(showNuclei){
+    const axis=diameter*pixelsPerMicron*(1+(shape.x-1)*progress);
+    ctx.fillStyle='#385891';
+    for(const offset of [-.25,-.08,.09,.26]){
+      ctx.beginPath();
+      ctx.ellipse(width/2+axis*offset,37+offset*8,2.6,1.75,0,0,2*Math.PI);
+      ctx.fill();
+    }
+  }
 
   const left=12,y=height-14,right=left+10*pixelsPerMicron;
   ctx.strokeStyle='#c6d7df';
@@ -751,6 +801,7 @@ function mountCultureControls(getLayout,onChange){
   const age=by('cultureAge'), diameter=by('cultureDiameter'), cellDensity=by('cultureCellDensity');
   const fill=by('cultureFill'), midpoint=by('cultureMidpoint'), fixed=by('cultureFixed');
   const spreadHalf=by('cultureSpreadHalf');
+  const muscleStage=by('cultureMuscleStage'), differentiationStart=by('cultureDifferentiationStart');
   const density=by('cultureDensity'), viscosity=by('cultureViscosity'), tension=by('cultureTension');
   const preferences=culturePreferences;
   const profile=()=>cultureProfiles[type.value];
@@ -779,6 +830,8 @@ function mountCultureControls(getLayout,onChange){
     return {type:type.value,state:profile().adherent?preferences.state:'suspended',
       ageSeconds:preferences.age*60,midpointSeconds:preferences.midpoint*3600,spreadHalfSeconds:(spreadHours()??0)*3600,
       fixedFraction:preferences.fixed/100,diameter,cellDensity,fillMl,depthMm,density,viscosity,tension,
+      muscleStage:type.value==='c2c12'?preferences.muscleStage:'growth',
+      differentiationStartDays:preferences.differentiationStartDays,
       seated:by('replaySegment').value==='seated'};
   }
   function refresh(){
@@ -791,11 +844,18 @@ function mountCultureControls(getLayout,onChange){
     transportPattern.textContent=live?'Moving on robot · pattern reference range':'Moving on robot · Pattern illustration';
     if(!live) return;
     const {adherent,note}=profile(), layout=getLayout();
+    const muscle=type.value==='c2c12', differentiating=muscle&&preferences.muscleStage==='differentiate';
     const states=adherent?['age','mobile','mixed','attached']:['suspended'];
     options(state,states.map(key=>[key,cultureStates[key]]));
     state.value=adherent?preferences.state:'suspended';
     medium.value=mediumKey();
     age.value=preferences.age;
+    muscleStage.value=preferences.muscleStage;
+    differentiationStart.value=preferences.differentiationStartDays;
+    by('cultureMuscleStageControl').hidden=!muscle;
+    by('cultureDifferentiationStartControl').hidden=!differentiating;
+    by('cultureDaySeven').hidden=!differentiating;
+    by('cultureMuscleNote').hidden=!muscle;
     diameter.value=dimensions().diameter;
     cellDensity.value=dimensions().cellDensity;
     fill.value=preferences.fills.get(plateKey())??'';
@@ -831,9 +891,11 @@ function mountCultureControls(getLayout,onChange){
   type.onchange=()=>{preferences.type=type.value;update();};
   state.onchange=()=>{preferences.state=state.value;update();};
   medium.onchange=()=>{preferences.medium=medium.value;update();};
+  muscleStage.onchange=()=>{preferences.muscleStage=muscleStage.value;update();};
   setNumber(age,()=>preferences.age,value=>{preferences.age=value;});
   setNumber(midpoint,()=>preferences.midpoint,value=>{preferences.midpoint=value;});
   setNumber(spreadHalf,spreadHours,value=>{preferences.spreadHours.set(type.value,value);});
+  setNumber(differentiationStart,()=>preferences.differentiationStartDays,value=>{preferences.differentiationStartDays=value;});
   setNumber(fixed,()=>preferences.fixed,value=>{preferences.fixed=value;});
   for(const [input,key] of [[diameter,'diameter'],[cellDensity,'cellDensity']]){
     setNumber(input,()=>dimensions()[key],value=>{
@@ -850,21 +912,26 @@ function mountCultureControls(getLayout,onChange){
   },true);
   by('cultureFresh').onclick=()=>{preferences.age=0;update();};
   by('cultureFourHours').onclick=()=>{preferences.age=240;update();};
-  function showMorphology(config,suspended,settled,attached,meanSpread){
+  by('cultureDaySeven').onclick=()=>{preferences.age=7*24*60;update();};
+  function showMorphology(config,suspended,settled,attached,meanSpread,elapsed){
     const {diameter}=config, {spread,shapeSource}=profile();
     const category=attached?2:settled>suspended?1:0;
     const percent=Math.round(meanSpread*100);
-    const key=[config.type,diameter,category,percent,config.spreadHalfSeconds].join('|');
+    const fusion=attached?Math.round(100*muscleFusionProgress(config,config.ageSeconds+elapsed))/100:0;
+    const key=[config.type,diameter,category,percent,fusion].join('|');
     if(key===morphologyKey) return;
     morphologyKey=key;
-    const scale=Math.min(2.4,108/(diameter*(spread?.x??1)),54/(diameter*(spread?.y??1)));
+    const outline=fusion?cultureMyotubeOutline(profile(),fusion):spread;
+    const scale=Math.min(2.4,108/(diameter*(outline?.x??1)),54/(diameter*(outline?.y??1)));
     const rounded=diameter+' µm rounded cell';
-    const current=attached&&spread
+    const current=fusion
+      ?'Elongated myotube illustration · '+Math.round(fusion*100)+'% of the assumed shape transition.'
+      :attached&&spread
       ?percent+'% of modeled spreading toward its '+spread.label+'.'
       :spread?'Rounded cells before attachment.':'Rounded suspension cells retain their projected shape.';
     drawCulturePreview(by('cultureSeedShape'),diameter,spread,0,0,scale,'At seeding, '+rounded);
-    drawCulturePreview(by('culturePlayheadShape'),diameter,spread,percent/100,category,scale,'At playhead. '+current);
-    by('cultureShapeNote').textContent=(attached
+    drawCulturePreview(by('culturePlayheadShape'),diameter,outline,percent/100,category,scale,'At playhead. '+current,fusion>=.5&&percent>=70);
+    by('cultureShapeNote').textContent=(attached&&!fusion
       ?'Mean for attached cells · '+current
       :current)+' Seed diameter '+diameter+' µm.';
     by('cultureShapeSource').href=shapeSource;
@@ -880,9 +947,204 @@ function mountCultureControls(getLayout,onChange){
       :'Attachment starts at the selected fraction and stays fixed during replay.';
     const missingDepth=config.depthMm===null&&attached<total?' Enter fill per well to estimate settling.':'';
     by('cultureTimingNote').textContent=note+missingDepth;
-    showMorphology(config,suspended,settled,attached,meanSpread);
+    showMorphology(config,suspended,settled,attached,meanSpread,elapsed);
   }
   return {refresh,config,show};
+}
+
+const archivedCfdRuns=JSON.parse(by('cfdReplayData').textContent);
+const archivedCircularPilot=archivedCfdRuns.find(run=>run.shape==='circular'&&run.frequency===60);
+const archivedRectangularPilot=archivedCfdRuns.find(run=>run.shape==='rectangular'&&run.source==='Later recording');
+const firstCircularLateralRoot=1.841183781;
+
+function archivedWaveIndex(run,time){
+  let low=0,high=run.frames.length-1;
+  while(low<high){
+    const middle=Math.ceil((low+high)/2);
+    if(run.frames[middle][0]<=time+1e-8) low=middle;
+    else high=middle-1;
+  }
+  return low;
+}
+function drawWaveTraces(canvas,traces,scale){
+  const {width,height}=canvas.getBoundingClientRect();
+  if(!width||!height) return;
+  const ratio=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.font='11px system-ui';
+  ctx.fillStyle='#d8eced';
+  if(!traces.length){
+    ctx.fillText('Set the fill per well to calculate the liquid response.',12,height/2);
+    return;
+  }
+  const divider=width/traces.length,top=24,bottom=height-25,mid=(top+bottom)/2;
+  traces.forEach(({label,points,color},axis)=>{
+    const left=axis*divider+11,right=left+divider-22;
+    ctx.fillStyle='#d8eced';ctx.fillText(label,left,15);
+    ctx.fillStyle='#b0c5ce';ctx.fillText('±'+scale.toFixed(scale>=.1?2:3)+' mm',left,height-8);
+    ctx.save();
+    ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+    ctx.setLineDash([3,4]);ctx.strokeStyle='#577585';
+    ctx.beginPath();ctx.moveTo(left,mid);ctx.lineTo(right,mid);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    points.forEach((value,i)=>{
+      const x=left+(right-left)*i/(points.length-1);
+      const y=mid-value/scale*(bottom-top)/2;
+      if(i===0) ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle=color;ctx.lineWidth=1.65;ctx.stroke();
+    ctx.restore();
+  });
+}
+function tintWaveSurface(ctx,halfWidth,halfHeight,{traces,scale}){
+  for(const {points,direction} of traces){
+    const gradient=direction==='radius'
+      ?ctx.createRadialGradient(0,0,0,0,0,halfHeight)
+      :direction==='x'
+        ?ctx.createLinearGradient(-halfWidth,0,halfWidth,0)
+        :ctx.createLinearGradient(0,-halfHeight,0,halfHeight);
+    const stops=12;
+    for(let i=0;i<=stops;i++){
+      const position=i/stops;
+      const height=points[Math.round(position*(points.length-1))]/scale;
+      const alpha=Math.min(1,Math.abs(height))*.42;
+      const color=height>0?'140,225,214':'6,18,36';
+      gradient.addColorStop(position,'rgba('+color+','+alpha+')');
+    }
+    ctx.fillStyle=gradient;
+    ctx.fillRect(-halfWidth,-halfHeight,halfWidth*2,halfHeight*2);
+  }
+}
+function mountReplaySurface(frameState,showWellSurface,signal){
+  const source=by('replaySurfaceSource'),pilotOption=source.querySelector('[value="pilot"]');
+  const canvas=by('replaySurfacePreview'),note=by('replaySurfaceNote'),readout=by('replaySurfaceReadout');
+  const controls=by('replayPilotControls'),scrub=by('replayPilotScrub'),play=by('replayPilotPlay');
+  let run=null,lastKey='',animation=null,startedAt=0,startTime=0;
+  function eligiblePilot({layout,fill,segment,recordingKey}){
+    if(!layout) return null;
+    if(layout.circular&&layout.rows*layout.columns===6&&fill===5&&segment==='seated') return archivedCircularPilot;
+    const moving=segment==='moving'||segment==='moving-pattern';
+    if(!layout.circular&&layout.rows*layout.columns===1&&fill===20&&moving&&recordingKey==='later') return archivedRectangularPilot;
+    return null;
+  }
+  function pause(){
+    if(animation!==null) cancelAnimationFrame(animation);
+    animation=null;
+    play.textContent='Play pilot at 0.1×';
+  }
+  function reset(){
+    pause();
+    scrub.value='0';
+  }
+  function mainTrace(frame){
+    const {layout,segment,wallRise,culture}=frame;
+    if(!wallRise){
+      canvas.dataset.source='missing-fill';
+      readout.textContent='';
+      drawWaveTraces(canvas,[],1);
+      return null;
+    }
+    const scale=segment==='seated'?.10:.50;
+    const labels=['Along X','Along Y'],colors=['#f4c387','#8de4cf'];
+    const traces=wallRise.map((height,axis)=>({
+      label:labels[axis],color:colors[axis],direction:axis===0?'x':'y',
+      points:Array.from({length:41},(_,i)=>{
+        const q=i/20-1;
+        return height*(layout.circular?firstCircularWaveShape(q):Math.sin(Math.PI*q/2));
+      })
+    }));
+    const clipped=wallRise.some(height=>Math.abs(height)>scale);
+    canvas.dataset.source='recorded';
+    readout.textContent='Estimated signed wall rise · X '+wallRise[0].toFixed(3)+' mm · Y '+wallRise[1].toFixed(3)+' mm.'+
+      (clipped?' The wave exceeds the plot scale.':'')+
+      (culture?' Uses the selected medium.':' Uses a water-like liquid.');
+    drawWaveTraces(canvas,traces,scale);
+    return {traces,scale};
+  }
+  function pilotTrace(pilot,seconds){
+    const circular=pilot.shape==='circular';
+    const index=circular?Number(scrub.value):archivedWaveIndex(pilot,seconds-pilot.startSeconds);
+    const [time,surface]=pilot.frames[index];
+    scrub.setAttribute('aria-valuetext',time.toFixed(3)+' seconds');
+    canvas.dataset.source=circular?'circular-pilot':'rectangular-pilot';
+    readout.textContent=circular?'Independent pilot time '+time.toFixed(3)+' s · assumed 2 m/s² peak Z drive.'
+      :'Recorded time '+seconds.toFixed(3)+' s · saved solver frame '+time.toFixed(3)+' s into the clip.';
+    const label=circular?'Well center to wall · radial section':'Across well · Y section';
+    const points=surface.map(level=>level-pilot.depthMm);
+    const traces=[{label,points,color:'#8de4cf',direction:circular?'radius':'y'}];
+    const scale=Math.max(.02,pilot.surfaceExcursionMm*1.12);
+    drawWaveTraces(canvas,traces,scale);
+    return {traces,scale};
+  }
+  function draw(){
+    const frame=frameState();
+    const available=eligiblePilot(frame);
+    pilotOption.disabled=!available;
+    if(!available) source.value='recorded';
+    const selected=source.value==='pilot'?available:null;
+    if(selected!==run){
+      run=selected;
+      reset();
+      if(run?.shape==='circular') scrub.max=String(run.frames.length-1);
+    }
+    const circular=run?.shape==='circular';
+    controls.hidden=!circular;
+    const aligned=run?.shape==='rectangular'&&frame.time>=run.startSeconds-1e-6&&frame.time<=run.startSeconds+run.duration+1e-6;
+    const key=[frame.segment,available?.shape,Boolean(run),aligned,Boolean(frame.wallRise)].join('|');
+    if(lastKey!==key){
+      lastKey=key;
+      const span=archivedRectangularPilot?archivedRectangularPilot.startSeconds+'–'+(archivedRectangularPilot.startSeconds+archivedRectangularPilot.duration)+' s':'';
+      note.textContent=circular
+        ?'OpenFOAM · 60 Hz Z-axis benchmark for one circular well at 5 mL. This water-like pilot has its own clock. Cell motion still follows the recording.'
+        :aligned
+          ?'OpenFOAM · 20 mL rectangular well, synchronized to the later recording’s saved Y-axis clip. Uses the archived water-like liquid.'
+          :run
+            ?'The recorded estimate is shown here. The OpenFOAM pilot covers '+span+' of the later recording.'
+            :!frame.wallRise
+              ?'The wave estimate needs a fill volume. You can enter it in the settings for a live-cell scenario.'
+              :'Estimated from recorded X/Y acceleration. '+(frame.segment==='seated'
+                ?'Vertical standing waves require a separate Z-axis run.':'The surface follows the replay slider.')+
+                (available?' An OpenFOAM pilot is also available.':'');
+    }
+    const surface=circular||aligned?pilotTrace(run,frame.time):mainTrace(frame);
+    showWellSurface(surface);
+  }
+  function advance(now){
+    const time=startTime+(now-startedAt)*.1/1000;
+    scrub.value=String(archivedWaveIndex(run,time));
+    draw();
+    if(time>=run.duration) pause();
+    else animation=requestAnimationFrame(advance);
+  }
+  source.onchange=draw;
+  scrub.oninput=()=>{pause();draw();};
+  play.onclick=()=>{
+    if(animation!==null){pause();return;}
+    if(!run||run.shape!=='circular') return;
+    if(scrub.value===scrub.max) scrub.value='0';
+    startTime=run.frames[Number(scrub.value)][0];
+    startedAt=performance.now();
+    play.textContent='Pause pilot';
+    animation=requestAnimationFrame(advance);
+  };
+  signal.addEventListener('abort',pause,{once:true});
+  return {draw,reset};
+}
+function firstCircularWaveShape(value){
+  const k=firstCircularLateralRoot;
+  function besselJ1(x){
+    let term=x/2,sum=term;
+    for(let i=1;i<=8;i++){
+      term*=-x*x/(4*i*(i+1));
+      sum+=term;
+    }
+    return sum;
+  }
+  return besselJ1(k*value)/besselJ1(k);
 }
 
 function mountReport(recordingKey, imported){
@@ -2074,9 +2336,9 @@ function showReplayModelFlags(){
 
 function drawReplay(){
   if(!replayState.motion||replayState.loading||replayState.first>replayState.last) return;
-  drawReplayWell();
-  drawReplayWave();
   drawReplayLiquid();
+  replaySurface.draw();
+  drawReplayWave();
 }
 const replayPlateLayouts={
   '1 Well Microplate Rectangular Greiner':{
@@ -2103,7 +2365,6 @@ const replayPlateLayouts={
 let replayLiquid=null;
 const fluidGravity=9.80665;
 const fluidCapillaryFactor=.072/1000;
-const firstCircularLateralRoot=1.841183781;
 function surfaceFrequency(k,depthMeters,capillaryFactor){
   return Math.sqrt((fluidGravity*k+capillaryFactor*k**3)*Math.tanh(k*depthMeters));
 }
@@ -2176,18 +2437,6 @@ function drawReplayLiquid(){
   by('replayLiquidLimit').hidden=wallRise.every(rise=>Math.abs(rise)<.25*Math.min(depth,layout.wellDepthMm-depth));
   drawLiquidProfiles(layout,depth,wallRise);
 }
-function firstCircularShape(value){
-  const p=firstCircularLateralRoot;
-  function besselJ1(x){
-    let term=x/2,sum=term;
-    for(let i=1;i<=8;i++){
-      term*=-x*x/(4*i*(i+1));
-      sum+=term;
-    }
-    return sum;
-  }
-  return besselJ1(p*value)/besselJ1(p);
-}
 function drawLiquidProfiles(layout,depth,wallRise){
   const el=by('replayLiquidSurface');
   const {width,height}=el.getBoundingClientRect();
@@ -2213,7 +2462,7 @@ function drawLiquidProfiles(layout,depth,wallRise){
     const waterline=new Path2D();
     for(let i=0;i<=40;i++){
       const q=2*i/40-1;
-      const s=layout.circular?firstCircularShape(q):Math.sin(Math.PI*q/2);
+      const s=layout.circular?firstCircularWaveShape(q):Math.sin(Math.PI*q/2);
       const y=base-(depth+wallRise[axis]*s)*verticalScale;
       if(i===0) waterline.moveTo(left,y);
       else waterline.lineTo(left+i*profileWidth/40,y);
@@ -2293,7 +2542,10 @@ function drawReplayWell(){
   const points=[];
   motion.drawPositions(circular,gain,(x,y,initialX,initialY,category,spread)=>points.push([x,y,initialX,initialY,category,spread]));
   const dot=height<230?1.15:1.4;
-  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,pixelsPerMm,multiwell:wells.length>1,culture};
+  const age=culture?culture.ageSeconds+replayElapsed(replayState.sample)-replayElapsed(replayState.first):0;
+  const fusion=culture?muscleFusionProgress(culture,age):0;
+  const myotube=fusion?cultureMyotubeOutline(cultureProfiles[culture.type],fusion):null;
+  const frame={circular,z,pattern,spacing,seated,driftX,driftY,points,dot,pixelsPerMm,multiwell:wells.length>1,culture,myotube,surface:replayState.surface};
   wells.forEach((well,index)=>drawBeadWell(ctx,well,frame,index));
 }
 function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
@@ -2319,6 +2571,7 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
   const limitX=pitch?Math.floor((halfWidth-margin)/pitch):0;
   const limitY=guideRings||(pitch?Math.floor((halfHeight-margin)/pitch):0);
   outline();ctx.clip();
+  if(frame.culture&&frame.surface) tintWaveSurface(ctx,halfWidth,halfHeight,frame.surface);
   if(pattern){
     ctx.strokeStyle=guideRings?'#f2bd86':'#75cabb';
     ctx.globalAlpha=guideRings ? .32+.40*strength : .27*strength;
@@ -2363,7 +2616,8 @@ function drawBeadWell(ctx,{x,y,halfWidth,halfHeight},frame,wellIndex){
         if(status!==category) continue;
         const px=x*halfWidth,py=y*halfHeight;
         const angle=2*Math.PI*(pointIndex*.61803398875%1);
-        appendCultureOutline(ctx,px,py,radius,outline,spread,angle);
+        const shape=frame.myotube&&status===2&&pointIndex%4===0?frame.myotube:outline;
+        appendCultureOutline(ctx,px,py,radius,shape,spread,angle);
       }
       ctx.fill();
     }
@@ -2438,7 +2692,7 @@ function initializeReplay(){
   by('replayGain').onchange=drawReplayWell;
   replayScrub.oninput=()=>seekReplay(replayState.first+Number(replayScrub.value));
   by('replayPlay').onclick=()=>replayState.animation===null?startReplay():pauseReplay();
-  by('replayReset').onclick=()=>seekReplay(replayState.first);
+  by('replayReset').onclick=()=>{replaySurface.reset();seekReplay(replayState.first);};
   by('replayBack').onclick=()=>seekReplay(replayState.sample-Math.round(replayRate));
   by('replayNext').onclick=()=>seekReplay(replayState.sample+Math.round(replayRate));
   by('replaySpeed').onchange=()=>{if(replayState.animation!==null){pauseReplay();startReplay();}};
@@ -2458,6 +2712,16 @@ function initializeReplay(){
   });
 }
 
+const replaySurface=mountReplaySurface(()=>{
+  const {first,sample,culture}=replayState;
+  const layout=replayPlateLayouts[replayPlate.value];
+  return {layout,segment:replaySegment.value,recordingKey,time:replayElapsed(sample),culture,
+    fill:culture?culture.fillMl:layout?.fillMl,
+    wallRise:replayLiquid?.axes?.map(axis=>axis.elevationMm[sample-first])};
+},surface=>{
+  replayState.surface=surface;
+  drawReplayWell();
+},lifecycle.signal);
 initializeReplay();
 by('rangeReset').click();
 initializeRotation();
@@ -2535,7 +2799,7 @@ importForm.addEventListener('submit',e=>{
 showRecording(['later','rotation'].includes(initialKey)?initialKey:'original');
 
 function mountCfdReplay(){
-  const runs=JSON.parse(by('cfdReplayData').textContent);
+  const runs=archivedCfdRuns;
   const availability=by('cfdAvailability');
   if(!runs.length){
     availability.textContent='No completed CFD runs are available in this report.';
