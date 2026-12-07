@@ -349,10 +349,11 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <section id="spectrum"><h2>Spectrum and shocks</h2>
 <p class="lead">The average spectrum summarizes recurring vibration. The shock table locates brief acceleration spikes from the time series.</p>
 <article>
-<div class="tools"><label for="axis">Run-average spectrum<select id="axis"><option value="1">Combined X/Y/Z</option><option value="2">Sensor X</option><option value="3">Sensor Y</option><option value="4">Sensor Z</option></select></label></div>
-<figure><canvas id="spectrumPlot" role="img" aria-label="Run-average acceleration spectrum. Peak values are available in the table below."></canvas><figcaption id="spectrumCaption">Quadratic mean across windows of equivalent sinusoidal peak amplitude. Click the spectrum to inspect the nearest 0.125 Hz bin.</figcaption></figure>
+<div class="tools"><label for="axis"><span id="spectrumHeading">Run-average spectrum</span><select id="axis"><option value="1">Combined X/Y/Z</option><option value="2">Sensor X</option><option value="3">Sensor Y</option><option value="4">Sensor Z</option></select></label></div>
+<p class="fine" id="spectrumRangeStatus" role="status"></p>
+<figure id="spectrumFigure"><canvas id="spectrumPlot" role="img" aria-label="Average acceleration spectrum for the selected FFT windows. Peak values are available in the table below."></canvas><figcaption id="spectrumCaption">Quadratic mean across windows of equivalent sinusoidal peak amplitude. Click the spectrum to inspect the nearest 0.125 Hz bin.</figcaption></figure>
 <p class="status mono" id="spectrumRead" aria-live="polite"></p>
-<div class="scroll"><table><caption>Strongest combined spectral peaks at least 6 dB above their local background</caption><thead><tr><th scope="col">Frequency (Hz)</th><th scope="col">Combined (m/s² peak)</th><th scope="col">X (m/s² peak)</th><th scope="col">Y (m/s² peak)</th><th scope="col">Z (m/s² peak)</th><th scope="col">Above background (dB)</th></tr></thead><tbody id="runPeaks"></tbody></table></div>
+<div class="scroll" id="spectrumPeakTable"><table><caption>Strongest combined spectral peaks at least 6 dB above their local background</caption><thead><tr><th scope="col">Frequency (Hz)</th><th scope="col">Combined (m/s² peak)</th><th scope="col">X (m/s² peak)</th><th scope="col">Y (m/s² peak)</th><th scope="col">Z (m/s² peak)</th><th scope="col">Above background (dB)</th></tr></thead><tbody id="runPeaks"></tbody></table></div>
 </article>
 <article><h3>Largest distinct shocks</h3>
 <div class="scroll"><table><caption>Highest peak acceleration in selected one-second blocks. Selected blocks are at least three seconds apart. Click a shock time to inspect its surrounding spectrum.</caption><thead><tr><th scope="col">Peak time</th><th scope="col">Peak (m/s²)</th><th scope="col">Block RMS (m/s²)</th><th scope="col">X RMS</th><th scope="col">Y RMS</th><th scope="col">Z RMS</th></tr></thead><tbody id="shockRows"></tbody></table></div>
@@ -517,27 +518,95 @@ async function readRecording(file,requestedUnits){
   if(count<Math.round(fs*8)) throw new Error('Add enough samples for one 8-second FFT window.');
   return {a:a.map(v=>v.slice(0,count)),t:t.slice(0,count),fs,delta,low,high,factor,timeType,firstUs};
 }
-function spectrumTransform(size,length){
+function radix2Kernel(size){
   const bits=Math.log2(size);
-  const reversed=new Uint32Array(size), cosine=new Float64Array(size/2), sine=new Float64Array(size/2);
+  const reversed=new Uint32Array(size),cosine=new Float64Array(size/2),sine=new Float64Array(size/2);
   for(let i=1;i<size;i++) reversed[i]=(reversed[i>>1]>>1)|((i&1)<<(bits-1));
-  for(let i=0;i<size/2;i++){cosine[i]=Math.cos(2*Math.PI*i/size);sine[i]=-Math.sin(2*Math.PI*i/size);}
-  const real=new Float64Array(size), imag=new Float64Array(size);
-  const hann=Float64Array.from({length},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(length-1)));
-  const gain=2/(mean(hann)*length);
-  return (signal,offset,average,output)=>{
-    real.fill(0);imag.fill(0);
-    for(let i=0;i<length;i++) real[reversed[i]]=(signal[offset+i]-average)*hann[i];
+  for(let i=0;i<size/2;i++){
+    cosine[i]=Math.cos(2*Math.PI*i/size);
+    sine[i]=-Math.sin(2*Math.PI*i/size);
+  }
+  function transform(real,imag){
     for(let width=2;width<=size;width*=2){
       const half=width/2,step=size/width;
       for(let start=0;start<size;start+=width) for(let j=0;j<half;j++){
         const i=start+j,k=i+half,c=cosine[j*step],s=sine[j*step];
-        const r=real[k]*c-imag[k]*s, t=real[k]*s+imag[k]*c;
+        const r=real[k]*c-imag[k]*s,t=real[k]*s+imag[k]*c;
         real[k]=real[i]-r;imag[k]=imag[i]-t;real[i]+=r;imag[i]+=t;
       }
     }
-    for(let k=0;k<output.length;k++) output[k]=Math.hypot(real[k],imag[k])*gain;
+  }
+  return {reversed,transform};
+}
+
+function spectrumTransform(size,length){
+  const hann=Float64Array.from({length},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(length-1)));
+  const gain=2/(mean(hann)*length);
+  const powerOfTwo=(size&(size-1))===0;
+  const padded=powerOfTwo?size:2**Math.ceil(Math.log2(2*size-1));
+  const {reversed,transform}=radix2Kernel(padded);
+  const real=new Float64Array(padded),imag=new Float64Array(padded);
+  if(powerOfTwo){
+    return (signal,offset,average,output)=>{
+      real.fill(0);imag.fill(0);
+      for(let i=0;i<length;i++) real[reversed[i]]=(signal[offset+i]-average)*hann[i];
+      transform(real,imag);
+      for(let k=0;k<output.length;k++) output[k]=Math.hypot(real[k],imag[k])*gain;
+    };
+  }
+
+  // Bluestein's FFT retains the example recordings' native 6,400-point frequency grid.
+  const chirpReal=new Float64Array(size),chirpImag=new Float64Array(size);
+  const kernelReal=new Float64Array(padded),kernelImag=new Float64Array(padded);
+  const inverseReal=new Float64Array(padded),inverseImag=new Float64Array(padded);
+  for(let i=0;i<size;i++){
+    const phase=Math.PI*((i*i)%(2*size))/size;
+    const c=Math.cos(phase),s=Math.sin(phase);
+    chirpReal[i]=c;chirpImag[i]=-s;
+    kernelReal[reversed[i]]=c;kernelImag[reversed[i]]=s;
+    if(i){
+      kernelReal[reversed[padded-i]]=c;
+      kernelImag[reversed[padded-i]]=s;
+    }
+  }
+  transform(kernelReal,kernelImag);
+  return (signal,offset,average,output)=>{
+    real.fill(0);imag.fill(0);
+    for(let i=0;i<length;i++){
+      const value=(signal[offset+i]-average)*hann[i],index=reversed[i];
+      real[index]=value*chirpReal[i];
+      imag[index]=value*chirpImag[i];
+    }
+    transform(real,imag);
+    for(let i=0;i<padded;i++){
+      const j=reversed[i];
+      inverseReal[j]=real[i]*kernelReal[i]-imag[i]*kernelImag[i];
+      inverseImag[j]=-(real[i]*kernelImag[i]+imag[i]*kernelReal[i]);
+    }
+    transform(inverseReal,inverseImag);
+    for(let k=0;k<output.length;k++) output[k]=Math.hypot(inverseReal[k],inverseImag[k])*(gain/padded);
   };
+}
+
+function averageSelectedSpectrum(raw,starts,length,size,df,firstBin,lastBin){
+  if(!starts.length) throw new Error('No FFT windows were selected.');
+  const channels=raw.channels||raw.axes.map(({codes,levels})=>Float64Array.from(codes,code=>levels[code]/1e6));
+  const transform=spectrumTransform(size,length);
+  const power=channels.map(()=>new Float64Array(lastBin+1));
+  const output=new Float64Array(lastBin+1);
+  for(const start of starts){
+    for(let axis=0;axis<channels.length;axis++){
+      const samples=channels[axis];
+      let total=0;
+      for(let i=start;i<start+length;i++) total+=samples[i];
+      transform(samples,start,total/length,output);
+      for(let k=firstBin;k<=lastBin;k++) power[axis][k]+=output[k]**2;
+    }
+  }
+  return Array.from({length:lastBin-firstBin+1},(_,i)=>{
+    const k=firstBin+i,meanPower=power.map(axis=>axis[k]/starts.length);
+    return [k*df,Math.sqrt(meanPower.reduce((a,b)=>a+b,0)),...meanPower.map(Math.sqrt)];
+  });
 }
 function inspectMotion(a,start,length){
   const averages=[0,0,0],sum=[0,0,0];
@@ -662,8 +731,14 @@ function analyze(record,model,fileName){
   const raw={channels:a,times:t,baseline:averages.map(median)};
   return {data,raw};
 }
-self.onmessage=async ({data:{file,units,model}})=>{
+self.onmessage=async ({data})=>{
   try{
+    if(data.rangeSpectrum){
+      const {raw,starts,length,size,df,firstBin,lastBin}=data.rangeSpectrum;
+      self.postMessage({spectrum:averageSelectedSpectrum(raw,starts,length,size,df,firstBin,lastBin)});
+      return;
+    }
+    const {file,units,model}=data;
     reportProgress('Reading the CSV on this device…');
     const record=await readRecording(file,units);
     const result=analyze(record,model,file.name);
@@ -1238,6 +1313,7 @@ by('recordingTitle').textContent=recordingKey==='original'?'Hotel vibration anal
 document.title=by('recordingTitle').textContent+' | IncV6';
 
 const W=D.peaks, B=D.blocks, M=D.modes, S=D.spectrum;
+let activeSpectrum=S, selectedSpectrumJob=null;
 const fmt=(x,n=2)=>Number(x).toFixed(n);
 const clock=s=>s.slice(11);
 const shortClock=s=>clock(s).slice(0,8);
@@ -1357,13 +1433,16 @@ if(recordingKey!=='original'){
   by('modelExamplesNote').textContent='Compare these screening results with the geometry used in the test. A prominent shelf or sensor frequency can flag a potential excitation without establishing how a loaded well responded.';
 }
 rows('examples',modeExamples.map(r=>row([r[0],r[1],fmt(r[2],1),fmt(r[3],2),fmt(r[5],6),fmt(r[7],5),fmt(r[10],2)+'%'])));
-function prominentPeaks(){
+function prominentPeaks(spectrum=S){
   const candidates=[];
-  for(let i=16;i<S.length-16;i++){
-    const [frequency,level]=S[i];
-    if(level<=S[i-1][1]||level<S[i+1][1]) continue;
+  const df=D.df||.125;
+  const inner=Math.max(1,Math.ceil(.5/df));
+  const outer=Math.max(inner,Math.floor(2/df));
+  for(let i=outer;i<spectrum.length-outer;i++){
+    const [frequency,level]=spectrum[i];
+    if(level<=spectrum[i-1][1]||level<spectrum[i+1][1]) continue;
     const nearby=[];
-    for(let delta=4;delta<=16;delta++) nearby.push(S[i-delta][1],S[i+delta][1]);
+    for(let delta=inner;delta<=outer;delta++) nearby.push(spectrum[i-delta][1],spectrum[i+delta][1]);
     const db=20*Math.log10(level/percentile(sortedNumbers(nearby),.5));
     if(db>=6) candidates.push([frequency,level,db]);
   }
@@ -1470,10 +1549,20 @@ function initializeRotation(){
   updateCaption();
 }
 
-rows('runPeaks',visibleRanking.map(r=>{
-  const s=S.reduce((a,b)=>Math.abs(b[0]-r[0])<Math.abs(a[0]-r[0])?b:a);
-  return row([fmt(r[0],3),...s.slice(1).map(x=>fmt(x,5)),fmt(r[2],1)]);
-}));
+function renderSpectrumPeaks(spectrum,ranking){
+  const spectrumRows=ranking.map(r=>{
+    const s=spectrum.reduce((a,b)=>Math.abs(b[0]-r[0])<Math.abs(a[0]-r[0])?b:a);
+    return row([fmt(r[0],3),...s.slice(1).map(x=>fmt(x,5)),fmt(r[2],1)]);
+  });
+  rows('runPeaks',spectrumRows);
+  if(!spectrumRows.length){
+    const cell=document.createElement('td'),empty=document.createElement('tr');
+    cell.colSpan=6;
+    cell.textContent='No combined peaks reached 6 dB above their local background.';
+    empty.append(cell);
+    by('runPeaks').append(empty);
+  }
+}
 rows('shockRows',D.events.map(r=>row([
   button(clock(r[8]),()=>pick(parseRecordTime(r[8]),'Selected near the shock at '+clock(r[8])+'.',true)),fmt(r[7]),fmt(r[6],3),...r.slice(3,6).map(x=>fmt(x,3))
 ])));
@@ -1568,15 +1657,17 @@ function drawPlots(){
   axis(r,timeTicks,amplitudeTicks(rmsTop),'Elapsed time · combined RMS in m/s²',0,D.duration,0,rmsTop);
   path(r,maxima,0,D.duration,0,rmsTop,'#087a63');
   cursor(r,elapsed(W[chosen]),0,D.duration,'#a45517');
-  const s=chart('spectrumPlot'), col=Number(by('axis').value);
-  const max=niceUpper(Math.max(...S.map(row=>row[col])));
-  const low=S[0][0], high=S.at(-1)[0];
-  const scaleTicks=imported?Array.from({length:5},(_,i)=>{
-    const val=low+(high-low)*i/4;return [val,Number(val.toFixed(2)).toString()];
-  }):ticks(window.innerWidth<550?[1,100,200,300,395]:[1,50,100,150,200,250,300,350,395]);
-  axis(s,scaleTicks,amplitudeTicks(max),'Frequency (Hz) / amplitude in m/s'+String.fromCharCode(178)+' peak',low,high,0,max);
-  path(s,S.map(row=>[row[0],row[col]]),low,high,0,max,'#087a63');
-  if(clickedBin!==null) cursor(s,S[clickedBin][0],low,high,'#a45517');
+  if(activeSpectrum){
+    const s=chart('spectrumPlot'), col=Number(by('axis').value);
+    const max=niceUpper(Math.max(...activeSpectrum.map(row=>row[col])));
+    const low=activeSpectrum[0][0], high=activeSpectrum.at(-1)[0];
+    const scaleTicks=imported?Array.from({length:5},(_,i)=>{
+      const val=low+(high-low)*i/4;return [val,Number(val.toFixed(2)).toString()];
+    }):ticks(window.innerWidth<550?[1,100,200,300,395]:[1,50,100,150,200,250,300,350,395]);
+    axis(s,scaleTicks,amplitudeTicks(max),'Frequency (Hz) / amplitude in m/s'+String.fromCharCode(178)+' peak',low,high,0,max);
+    path(s,activeSpectrum.map(row=>[row[0],row[col]]),low,high,0,max,'#087a63');
+    if(clickedBin!==null) cursor(s,activeSpectrum[clickedBin][0],low,high,'#a45517');
+  }
   drawRangePlots();
   drawRotationPlot(timeTicks);
   drawReplay();
@@ -1594,12 +1685,13 @@ for(const id of chartIds.slice(0,2)) by(id).addEventListener('click',e=>{
   pick(s,'Selected near '+fmt(s,1)+' s elapsed.');
 });
 function spectrumReadout(){
-  if(clickedBin===null) return;
-  const s=S[clickedBin], name=by('axis').selectedOptions[0].textContent;
+  if(clickedBin===null||!activeSpectrum) return;
+  const s=activeSpectrum[clickedBin], name=by('axis').selectedOptions[0].textContent;
   by('spectrumRead').textContent=name+' · '+fmt(s[0],3)+' Hz · '+fmt(s[Number(by('axis').value)],6)+' m/s² peak';
 }
 by('spectrumPlot').addEventListener('click',e=>{
-  clickedBin=Math.round(plotFraction(e)*(S.length-1));
+  if(!activeSpectrum) return;
+  clickedBin=Math.round(plotFraction(e)*(activeSpectrum.length-1));
   spectrumReadout();schedulePlots();
 });
 by('axis').onchange=()=>{spectrumReadout();schedulePlots();};
@@ -1642,8 +1734,87 @@ function summaryTiles(values){
     tile.append(label,number); return tile;
   }));
 }
+function stopSelectedSpectrum(){
+  if(!selectedSpectrumJob) return;
+  selectedSpectrumJob.worker.terminate();
+  URL.revokeObjectURL(selectedSpectrumJob.url);
+  selectedSpectrumJob=null;
+}
+function setSpectrum(spectrum,status,ranking){
+  activeSpectrum=spectrum;
+  clickedBin=null;
+  by('spectrumRead').textContent='';
+  by('spectrumRangeStatus').textContent=status;
+  by('spectrumFigure').hidden=!spectrum;
+  by('spectrumPeakTable').hidden=!spectrum;
+  by('axis').disabled=!spectrum;
+  if(spectrum) renderSpectrumPeaks(spectrum,ranking);
+  schedulePlots();
+}
+function updateSelectedSpectrum(){
+  stopSelectedSpectrum();
+  const count=rangeHi-rangeLo;
+  const full=rangeLo===0&&rangeHi===W.length;
+  by('spectrumHeading').textContent=full?'Run-average spectrum':'Selected-range average spectrum';
+  if(!count){
+    setSpectrum(null,'No FFT window centers fall inside this range.');
+    return;
+  }
+  const label=count.toLocaleString('en-US')+(count===1?' FFT window':' FFT windows')+
+    ' · centers '+clock(W[rangeLo][1])+' to '+clock(W[rangeHi-1][1]);
+  if(full){
+    setSpectrum(S,label,visibleRanking);
+    return;
+  }
+  const {raw,error}=replayState;
+  const unavailable='The spectrum could not be calculated for this range.';
+  if(error){
+    setSpectrum(null,unavailable);
+    return;
+  }
+  setSpectrum(null,'Calculating the average for '+label+'…');
+  if(!raw) return;
+
+  let url;
+  try{
+    const length=D.length||Math.round(8*fs),df=D.df||.125;
+    const size=Math.round(fs/df);
+    const firstBin=Math.round(S[0][0]/df),lastBin=Math.round(S.at(-1)[0]/df);
+    const first=W[rangeLo][0]-Math.floor(length/2);
+    const end=W[rangeHi-1][0]-Math.floor(length/2)+length;
+    const starts=W.slice(rangeLo,rangeHi).map(window=>window[0]-W[rangeLo][0]);
+    // Transfer copies so replay keeps access to the original acceleration.
+    const subset=raw.channels
+      ?{channels:raw.channels.map(axis=>axis.slice(first,end))}
+      :{axes:raw.axes.map(({codes,levels})=>({codes:codes.slice(first,end),levels}))};
+    const samples=subset.channels||subset.axes.map(axis=>axis.codes);
+    url=URL.createObjectURL(new Blob([by('csvAnalyzer').textContent],{type:'text/javascript'}));
+    const worker=new Worker(url);
+    const job={worker,url};
+    selectedSpectrumJob=job;
+    const fail=()=>{
+      if(selectedSpectrumJob!==job) return;
+      stopSelectedSpectrum();
+      setSpectrum(null,unavailable);
+    };
+    worker.onerror=fail;
+    worker.onmessageerror=fail;
+    worker.onmessage=({data})=>{
+      if(selectedSpectrumJob!==job) return;
+      if(!data.spectrum){fail();return;}
+      stopSelectedSpectrum();
+      setSpectrum(data.spectrum,label,prominentPeaks(data.spectrum));
+    };
+    worker.postMessage({rangeSpectrum:{raw:subset,starts,length,size,df,firstBin,lastBin}},samples.map(axis=>axis.buffer));
+  }catch(error){
+    if(selectedSpectrumJob) stopSelectedSpectrum();
+    else if(url) URL.revokeObjectURL(url);
+    setSpectrum(null,unavailable);
+  }
+}
 function showRange(start,end){
   rangeLo=rangeBound(start,false);rangeHi=rangeBound(end,true);rangeCursor=null;
+  updateSelectedSpectrum();
   const count=rangeHi-rangeLo;
   by('rangeContent').hidden=!count;
   by('rangeTheory').hidden=!count;
@@ -2788,11 +2959,13 @@ function initializeReplay(){
     replayState.loading=false;
     selectReplayMotion();
     repaintReplayRange();
+    if(rangeLo!==0||rangeHi!==W.length) updateSelectedSpectrum();
   }).catch(error=>{
     if(lifecycle.signal.aborted) return;
     replayState.error=error;
     replayState.loading=false;
     repaintReplayRange();
+    if(rangeLo!==0||rangeHi!==W.length) updateSelectedSpectrum();
   });
 }
 
@@ -2811,6 +2984,7 @@ by('rangeReset').click();
 initializeRotation();
 return ()=>{
   lifecycle.abort();
+  stopSelectedSpectrum();
   replayState.preparation?.abort();
   pauseReplay();
   if(redrawId!==null) cancelAnimationFrame(redrawId);
