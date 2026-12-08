@@ -20,6 +20,24 @@
 #replayLiquidSurface{height:152px;margin-top:9px}#replayLiquidResponse{margin-top:4px}
 .replay-x{color:#a45517;font-weight:750}.replay-y{color:#096855;font-weight:750}.replay-z{color:#166b9b;font-weight:750}
 .replay-scrub{display:grid;gap:3px;font-size:.84rem;font-weight:700;margin:12px 0 0}
+.replay-orientation{min-width:0;margin:12px 0 16px;padding:10px 12px 12px;border:1px solid var(--edge);border-radius:9px}
+.replay-orientation legend{padding:0 5px;font-weight:700}
+.orientation-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+.orientation-choice{position:relative;display:grid;place-items:center;gap:5px;min-width:0;padding:8px 4px;border:1px solid #aebfbb;border-radius:8px;background:#fff;text-align:center;font-size:.83rem;font-weight:700;cursor:pointer}
+.orientation-choice:hover{background:#f2f8f4}
+.orientation-choice:has(input:checked){border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal);background:#edf7f1}
+.orientation-choice:has(input:focus-visible){outline:2px solid var(--teal);outline-offset:2px}
+.orientation-choice input{position:absolute;z-index:1;top:7px;right:7px;min-width:0;width:15px;height:15px;margin:0;accent-color:var(--teal);cursor:pointer}
+.orientation-plate{position:relative;display:grid;place-items:center;width:min(98px,100%);height:59px;border:1px solid #8ea9ac;border-radius:7px;background:#e9f2f2}
+.orientation-plate::before{content:'';position:absolute;inset:4px;border:1px solid #9eb5b9;border-radius:5px}
+.orientation-sensor{position:relative;width:29px;height:19px;border:1px solid #0e2530;border-radius:3px;background:#274553;color:#fff;font:700 8px/17px system-ui;text-align:center;transform:rotate(var(--angle,0deg))}
+.orientation-sensor::before{content:'';position:absolute;bottom:100%;left:50%;width:2px;height:12px;background:#08634f;transform:translateX(-50%)}
+.orientation-sensor::after{content:'';position:absolute;bottom:calc(100% + 8px);left:50%;border-right:4px solid transparent;border-bottom:6px solid #08634f;border-left:4px solid transparent;transform:translateX(-50%)}
+.orientation-choice:has([value="right"]){--angle:90deg}
+.orientation-choice:has([value="bottom"]){--angle:180deg}
+.orientation-choice:has([value="left"]){--angle:-90deg}
+.orientation-sensor span{display:block;transform:rotate(calc(-1 * var(--angle,0deg)))}
+@media(max-width:620px){.orientation-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .replay-playback{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
 .replay-playback .tools,.replay-playback .replay-scrub{margin:0}
 .replay-playback .replay-scrub{flex:1 1 240px}
@@ -143,6 +161,17 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <p class="lead">Choose a recording segment and labware, then replay beads or compare cell culture scenarios at different seeding ages. <a href="#rangeForm">Change the replay time range</a>.</p>
 <article id="replayPanel">
 <p class="status mono" id="replayRange" aria-live="polite">Loading recorded acceleration…</p>
+<fieldset class="replay-orientation" id="replayOrientation" aria-describedby="replayOrientationHelp replayOrientationStatus" hidden>
+<legend>Vibration Sentry orientation</legend>
+<p class="fine" id="replayOrientationHelp">Choose where the sensor’s positive Y axis pointed while recording. These are top views, with plate +X pointing right and plate +Y pointing up. Use the edge-aligned, face-up placement.</p>
+<div class="orientation-options">
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="top"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward top</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="right"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward right</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="bottom"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward bottom</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="left"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward left</label>
+</div>
+<p class="fine" id="replayOrientationStatus" aria-live="polite"></p>
+</fieldset>
 <div id="replayControls" hidden>
 <div class="tools replay-options">
 <label for="replaySegment">Segment<select id="replaySegment">
@@ -234,6 +263,12 @@ header .tools{margin:23px 0 0}header .tools label{color:#d7e7e9}header select{mi
 <div><dt>Sensor X</dt><dd id="replayX"></dd></div>
 <div><dt>Sensor Y</dt><dd id="replayY"></dd></div>
 <div><dt>Sensor Z</dt><dd id="replayZ"></dd></div>
+</dl>
+<p class="fine"><strong>Plate axes used in replay</strong> (m/s²)</p>
+<dl class="replay-measures">
+<div><dt>Plate X</dt><dd id="replayPlateX"></dd></div>
+<div><dt>Plate Y</dt><dd id="replayPlateY"></dd></div>
+<div><dt>Plate Z</dt><dd id="replayPlateZ"></dd></div>
 </dl>
 <p class="mono fine" id="replayTime"></p>
 <div id="cultureReadout" hidden>
@@ -1193,7 +1228,7 @@ function mountReplaySurface(frameState,showWellSurface,signal){
       return null;
     }
     const scale=segment==='seated'?.10:.50;
-    const labels=['Along X','Along Y'],colors=['#f4c387','#8de4cf'];
+    const labels=['Plate X','Plate Y'],colors=['#f4c387','#8de4cf'];
     const traces=wallRise.map((height,axis)=>({
       label:labels[axis],color:colors[axis],direction:axis===0?'x':'y',
       points:Array.from({length:41},(_,i)=>{
@@ -1226,7 +1261,9 @@ function mountReplaySurface(frameState,showWellSurface,signal){
   }
   function draw(){
     const frame=frameState();
-    const available=eligiblePilot(frame);
+    const matched=eligiblePilot(frame);
+    const orientationMismatch=matched?.shape==='rectangular'&&frame.orientation!=='top';
+    const available=orientationMismatch?null:matched;
     pilotOption.disabled=!available;
     if(!available) source.value='recorded';
     const selected=source.value==='pilot'?available:null;
@@ -1238,7 +1275,7 @@ function mountReplaySurface(frameState,showWellSurface,signal){
     const circular=run?.shape==='circular';
     controls.hidden=!circular;
     const aligned=run?.shape==='rectangular'&&frame.time>=run.startSeconds-1e-6&&frame.time<=run.startSeconds+run.duration+1e-6;
-    const key=[frame.segment,available?.shape,Boolean(run),aligned,Boolean(frame.wallRise)].join('|');
+    const key=[frame.segment,available?.shape,Boolean(run),aligned,Boolean(frame.wallRise),orientationMismatch].join('|');
     if(lastKey!==key){
       lastKey=key;
       const span=archivedRectangularPilot?archivedRectangularPilot.startSeconds+'–'+(archivedRectangularPilot.startSeconds+archivedRectangularPilot.duration)+' s':'';
@@ -1250,9 +1287,10 @@ function mountReplaySurface(frameState,showWellSurface,signal){
             ?'The recorded estimate is shown here. The OpenFOAM pilot covers '+span+' of the later recording.'
             :!frame.wallRise
               ?'The wave estimate needs a fill volume. You can enter it in the settings for a live-cell scenario.'
-              :'Estimated from recorded X/Y acceleration. '+(frame.segment==='seated'
+              :'Estimated from acceleration along plate X/Y. '+(frame.segment==='seated'
                 ?'Vertical standing waves require a separate Z-axis run.':'The surface follows the replay slider.')+
-                (available?' An OpenFOAM pilot is also available.':'');
+                (available?' An OpenFOAM pilot is also available.'
+                  :orientationMismatch?' The rectangular OpenFOAM pilot uses the +Y toward top alignment.':'');
     }
     const surface=circular||aligned?pilotTrace(run,frame.time):mainTrace(frame);
     showWellSurface(surface);
@@ -1978,15 +2016,48 @@ const replayRectPattern=by('replayRectPattern');
 const replaySeatedReference=by('replaySeatedReference');
 const replayThresholdBasis=by('replayThresholdBasis');
 const replayTarget=by('replayTarget');
+// Signed, one-based sensor axes for plate +X (right) and +Y (top).
+const replayMounts={top:[1,2],right:[2,-1],bottom:[-1,-2],left:[-2,1]};
+let replayOrientation=imported
+  ?imported.replayOrientation??null
+  :exampleReplayOrientations.get(recordingKey)??'top';
 const replayBeadGrade={minimumMicrons:45,maximumMicrons:53,densityKgPerM3:1000};
 const replayBeadMidpoint=(replayBeadGrade.minimumMicrons+replayBeadGrade.maximumMicrons)/2;
 const replayBeadMass=Math.PI/6*replayBeadGrade.densityKgPerM3*(replayBeadMidpoint*1e-6)**3;
 const replayState={
   raw:null, loading:true, error:null, first:0,last:-1,sample:0, animation:null,
   motion:null, origin:-1, preparedEnd:-1, checkpoints:null, preparation:null,culture:null,cultureKey:'',
+  plateRaw:null, preparedOrientation:null,
   frameAt:0, fromSample:0, screenWindow:null, pattern:null
 };
 const cultureReplay=mountCultureControls(()=>replayPlateLayouts[replayPlate.value],refreshReplayScenario);
+function updateReplayOrientation(){
+  const status=by('replayOrientationStatus');
+  if(!replayOrientation){
+    status.textContent='Choose a placement to enable replay for this CSV.';
+    return;
+  }
+  const [x,y]=replayMounts[replayOrientation].map(axis=>(axis<0?'−':'+')+'XY'[Math.abs(axis)-1]);
+  const assumed=!imported&&!exampleReplayOrientations.has(recordingKey)?'Example alignment assumed. ':'';
+  status.textContent=assumed+'Plate X = sensor '+x+' · Plate Y = sensor '+y+' · Plate Z = sensor +Z.';
+}
+function plateAcceleration(raw,orientation){
+  const axes=[...replayMounts[orientation],3];
+  const indices=axes.map(axis=>Math.abs(axis)-1);
+  const signs=axes.map(Math.sign);
+  return {
+    channels:raw.channels&&indices.map(i=>raw.channels[i]),
+    axes:raw.axes&&indices.map(i=>raw.axes[i]),
+    baseline:indices.map((i,j)=>signs[j]*raw.baseline[i]),
+    signs
+  };
+}
+function replayAccelerationAt(raw,channel,index){
+  const sign=raw.signs?.[channel]??1;
+  if(raw.channels) return sign*raw.channels[channel][index];
+  const {codes,levels}=raw.axes[channel];
+  return sign*levels[codes[index]]/1e6;
+}
 function refreshReplayScenario(){
   pauseReplay();
   selectReplayMotion();
@@ -2059,11 +2130,6 @@ function createReplayMotion(raw,rate,origin,culture=null){
   const velocity=new Float64Array(3),pending=new Float64Array(2);
   const projected=new Float64Array(2);
   let index=origin;
-  function sample(channel,sampleIndex){
-    if(raw.channels) return raw.channels[channel][sampleIndex];
-    const axis=raw.axes[channel];
-    return axis.levels[axis.codes[sampleIndex]]/1e6;
-  }
   function project(x,y,circular){
     if(circular){
       const radiusSquared=x*x+y*y;
@@ -2102,7 +2168,7 @@ function createReplayMotion(raw,rate,origin,culture=null){
   function advance(target){
     while(index<target){
       for(let channel=0;channel<3;channel++){
-        const force=raw.baseline[channel]-sample(channel,index);
+        const force=raw.baseline[channel]-replayAccelerationAt(raw,channel,index);
         const steady=force*dragTime;
         const previous=velocity[channel];
         velocity[channel]=steady+(previous-steady)*decay;
@@ -2177,7 +2243,7 @@ function checkpointReplayMotion(raw,rate,first,last,culture){
   return {span,snapshots};
 }
 function prepareReplayMotion(raw,first,last,culture,signal){
-  const code=createReplayMotion.toString()+'\n'+checkpointReplayMotion.toString()+
+  const code=replayAccelerationAt.toString()+'\n'+createReplayMotion.toString()+'\n'+checkpointReplayMotion.toString()+
     '\nself.onmessage=({data})=>{try{const result=checkpointReplayMotion(data.raw,data.rate,data.first,data.last,data.culture);self.postMessage(result,[result.snapshots.buffer]);}catch(error){self.postMessage({error:error.message});}};';
   const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
   return new Promise((resolve,reject)=>{
@@ -2202,20 +2268,25 @@ function prepareReplayMotion(raw,first,last,culture,signal){
 }
 function selectReplayMotion(){
   const {raw,first,last}=replayState;
+  if(!raw||!replayOrientation) return;
   const culture=cultureReplay.config(),cultureKey=JSON.stringify(culture);
-  if(!raw || (replayState.origin===first&&replayState.preparedEnd===last&&replayState.cultureKey===cultureKey)) return;
+  const sameOrientation=replayState.preparedOrientation===replayOrientation;
+  if(sameOrientation&&replayState.origin===first&&replayState.preparedEnd===last&&replayState.cultureKey===cultureKey) return;
   replayState.preparation?.abort();
   replayState.preparation=null;
   replayState.checkpoints=null;
   replayState.origin=first;
   replayState.preparedEnd=last;
+  if(!sameOrientation) replayState.plateRaw=plateAcceleration(raw,replayOrientation);
+  replayState.preparedOrientation=replayOrientation;
   replayState.culture=culture;
   replayState.cultureKey=cultureKey;
-  replayState.motion=first<=last?createReplayMotion(raw,replayRate,first,culture):null;
+  const plateRaw=replayState.plateRaw;
+  replayState.motion=first<=last?createReplayMotion(plateRaw,replayRate,first,culture):null;
   if(last-first<Math.round(replayRate*4)) return;
   const prep=new AbortController();
   replayState.preparation=prep;
-  prepareReplayMotion(raw,first,last,culture,prep.signal).then(checkpoints=>{
+  prepareReplayMotion(plateRaw,first,last,culture,prep.signal).then(checkpoints=>{
     if(!prep.signal.aborted) replayState.checkpoints=checkpoints;
   }).catch(()=>{
     // Seeking still works by integrating directly if a worker is unavailable.
@@ -2231,7 +2302,7 @@ function positionReplay(index){
       motion.restore(checkpoints.snapshots,slot,anchor);
     }
   }else if(index<motion.index()){
-    motion=createReplayMotion(replayState.raw,replayRate,origin,replayState.culture);
+    motion=createReplayMotion(replayState.plateRaw,replayRate,origin,replayState.culture);
     replayState.motion=motion;
   }
   motion.advance(index);
@@ -2249,9 +2320,7 @@ async function decodeAcceleration(record){
   return {axes,baseline:record.baseline};
 }
 function accelerationAt(channel,index){
-  if(imported) return replayState.raw.channels[channel][index];
-  const {codes,levels}=replayState.raw.axes[channel];
-  return levels[codes[index]]/1e6;
+  return replayAccelerationAt(replayState.raw,channel,index);
 }
 function replayElapsed(index){return imported?imported.raw.times[index]/1e6:index*replayStep;}
 function replayClock(index){
@@ -2282,7 +2351,9 @@ function replayRangeChanged(start,end){
 function repaintReplayRange(){
   const {loading,error,first,last}=replayState;
   const count=Math.max(0,last-first+1);
-  const enabled=!loading&&!error&&count>0;
+  const ready=!loading&&!error;
+  const enabled=ready&&count>0&&Boolean(replayOrientation);
+  by('replayOrientation').hidden=!ready;
   by('replayControls').hidden=!enabled;
   by('replayPlay').disabled=!enabled||count<2;
   by('replayRange').textContent=error
@@ -2327,7 +2398,10 @@ function advanceReplay(now){
 }
 function showReplaySample(){
   const {first,last,sample,culture,motion}=replayState;
-  ['X','Y','Z'].forEach((axis,j)=>{by('replay'+axis).textContent=fmt(accelerationAt(j,sample),6);});
+  ['X','Y','Z'].forEach((axis,j)=>{
+    by('replay'+axis).textContent=fmt(accelerationAt(j,sample),6);
+    by('replayPlate'+axis).textContent=fmt(replayAccelerationAt(replayState.plateRaw,j,sample),6);
+  });
   replayScrub.value=String(sample-first);
   const time=replayClock(sample);
   replayScrub.setAttribute('aria-valuetext',time);
@@ -2617,7 +2691,7 @@ function surfaceFrequency(k,depthMeters,capillaryFactor){
   return Math.sqrt((fluidGravity*k+capillaryFactor*k**3)*Math.tanh(k*depthMeters));
 }
 function computeLiquidResponse(layout,depthMm,capillaryFactor,dampingRatio){
-  const {first,last,raw}=replayState;
+  const {first,last,plateRaw}=replayState;
   const axes=[layout.wellLengthMm,layout.wellWidthMm].map((spanMm,axis)=>{
     const span=spanMm/1000;
     const k=layout.circular?2*firstCircularLateralRoot/span:Math.PI/span;
@@ -2634,7 +2708,7 @@ function computeLiquidResponse(layout,depthMm,capillaryFactor,dampingRatio){
     const elevationMm=new Float32Array(last-first+1);
     let displacement=0,velocity=0;
     for(let i=first;i<last;i++){
-      const equilibrium=(raw.baseline[axis]-accelerationAt(axis,i))*gain;
+      const equilibrium=(plateRaw.baseline[axis]-replayAccelerationAt(plateRaw,axis,i))*gain;
       const offset=displacement-equilibrium;
       displacement=equilibrium+a*offset+b*velocity;
       velocity=c*offset+d*velocity;
@@ -2652,7 +2726,7 @@ function drawReplayLiquid(){
   const fill=culture?culture.fillMl:layout.fillMl;
   const capillaryFactor=culture?culture.tension*1e-3/culture.density:fluidCapillaryFactor;
   const dampingRatio=culture?Math.min(.85,.10*culture.viscosity*1000/culture.density):.10;
-  const key=[replayPlate.value,first,last,fill,capillaryFactor,dampingRatio,Boolean(culture)].join('|');
+  const key=[replayPlate.value,first,last,fill,capillaryFactor,dampingRatio,Boolean(culture),replayOrientation].join('|');
   if(replayLiquid?.key!==key){
     const depth=fill===null?null:1000*fill/layout.areaMm2;
     const footprint=fmt(layout.plateLengthMm,2)+' × '+fmt(layout.plateWidthMm,2)+' mm';
@@ -2662,7 +2736,7 @@ function drawReplayLiquid(){
     by('replayDepth').textContent=depth===null?'—':fmt(depth,2)+' mm';
     by('replayLiquidMissing').hidden=depth!==null;
     by('replayLiquidDetails').hidden=depth===null;
-    by('replayLiquidModel').textContent='Uses first lateral sloshing modes, with sensor X aligned to plate length and Y to width. The sections use an enlarged vertical scale. '+(culture
+    by('replayLiquidModel').textContent='Uses first lateral sloshing modes along plate X (length) and plate Y (width) after applying the sensor orientation. The sections use an enlarged vertical scale. '+(culture
       ?'Uses the selected medium’s density and surface tension, with assumed damping scaled by kinematic viscosity. The motion replay uses a separate illustrative drag estimate.'
       :'Uses water-like density and surface tension, vertical walls, and a fixed 10% damping ratio. Bead trajectories and the 60 Hz stage illustration are schematic.');
     const axes=depth===null?null:computeLiquidResponse(layout,depth,capillaryFactor,dampingRatio);
@@ -2934,6 +3008,19 @@ function drawReplayWave(){
   cursor(c,0,-.5,.5,'#516873');
 }
 function initializeReplay(){
+  const orientation=by('replayOrientation');
+  for(const input of orientation.querySelectorAll('input')) input.checked=input.value===replayOrientation;
+  updateReplayOrientation();
+  orientation.onchange=({target})=>{
+    if(target.value===replayOrientation) return;
+    replayOrientation=target.value;
+    if(imported) imported.replayOrientation=replayOrientation;
+    else exampleReplayOrientations.set(recordingKey,replayOrientation);
+    pauseReplay();
+    updateReplayOrientation();
+    selectReplayMotion();
+    repaintReplayRange();
+  };
   for(const label of plates) replayPlate.append(new Option(label,label));
   replayPlate.value=plates.find(p=>p.startsWith('1 Well'))||plates[0];
   setReplayTargets();
@@ -2972,7 +3059,7 @@ function initializeReplay(){
 const replaySurface=mountReplaySurface(()=>{
   const {first,sample,culture}=replayState;
   const layout=replayPlateLayouts[replayPlate.value];
-  return {layout,segment:replaySegment.value,recordingKey,time:replayElapsed(sample),culture,
+  return {layout,segment:replaySegment.value,recordingKey,orientation:replayOrientation,time:replayElapsed(sample),culture,
     fill:culture?culture.fillMl:layout?.fillMl,
     wallRise:replayLiquid?.axes?.map(axis=>axis.elevationMm[sample-first])};
 },surface=>{
@@ -2997,6 +3084,7 @@ const mainTemplate=reportMain.cloneNode(true);
 const model=JSON.parse(by('dataset-original').textContent).modes.map(row=>row.slice(0,6));
 let currentHeader=reportHeader,currentMain=reportMain;
 let disposeReport=null,disposeCfd=null,importedRecording=null;
+const exampleReplayOrientations=new Map();
 const initialKey=new URL(location.href).searchParams.get('recording');
 
 function showRecording(key){
@@ -3050,7 +3138,10 @@ importForm.addEventListener('submit',e=>{
     importedRecording=data;
     switchRecording('imported');
     status.dataset.state='success';
-    status.textContent=file.name+' · '+data.data.samples.toLocaleString('en-US')+' samples · '+Number(data.data.fs.toFixed(4))+' Hz · input '+data.data.sourceUnits;
+    const orientationLink=document.createElement('a');
+    orientationLink.href='#replayOrientation';
+    orientationLink.textContent='Set sensor orientation for replay';
+    status.replaceChildren(file.name+' · '+data.data.samples.toLocaleString('en-US')+' samples · '+Number(data.data.fs.toFixed(4))+' Hz · input '+data.data.sourceUnits+' · ',orientationLink);
   };
   worker.postMessage({file,units:by('importUnits').value,model});
 });
