@@ -3,15 +3,137 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IncV6 vibration analysis</title>
+  <meta name="description" content="Explore recorded IncV6 vibration, cell culture well simulations, and fluid response pilots.">
+  <meta name="theme-color" content="#f5f5ef">
+  <link rel="icon" href="data:,">
+  <title>IncV6 | Vibration workspace</title>
+  <link rel="stylesheet" href="./assets/home.css">
+  <script src="./assets/home.js" defer></script>
 </head>
 <body>
-  <p><a href="./IncV6_Vibration_Analysis.html">Open the IncV6 vibration report</a></p>
-  <script>
-    const report = new URL('./IncV6_Vibration_Analysis.html', location.href);
-    report.search = location.search;
-    report.hash = location.hash;
-    location.replace(report);
-  </script>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="IncV6 home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>IncV6</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="./" aria-current="page">Home</a>
+        <a href="./data-analysis/">Data analysis</a>
+        <a href="./cell-vibration-simulation/">Simulation</a>
+        <a href="./fluid-pilots/">Fluid pilots</a>
+        <a href="./methods/">Methods</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell" id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="label-line" aria-hidden="true"></span> IncV6 vibration workspace</p>
+        <h1 id="hero-title">Make vibration <span>visible.</span></h1>
+        <p class="hero-description">Explore measured incubator vibration, replay the motion in a culture well, and compare what the fluid models predict.</p>
+        <div class="hero-actions">
+          <a class="primary-action" href="./data-analysis/">Open data analysis <span aria-hidden="true">↗</span></a>
+          <a class="secondary-action" href="./cell-vibration-simulation/">Explore simulation <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      <section class="instrument" aria-labelledby="instrument-title" aria-describedby="instrument-description">
+        <div class="instrument-header">
+          <div>
+            <p class="instrument-kicker"><span class="instrument-dot" aria-hidden="true"></span> Interactive demo</p>
+            <h2 id="instrument-title">Signal to well</h2>
+          </div>
+          <button class="play-button" id="demo-play" type="button" aria-label="Play animation" data-playing="false" hidden>
+            <span class="play-icon" aria-hidden="true"></span><span id="demo-play-label">Play</span>
+          </button>
+        </div>
+
+        <div class="instrument-display">
+          <div class="signal-plots">
+            <figure class="plot">
+              <figcaption>Time signal <span>0–80 ms</span></figcaption>
+              <div class="plot-graphic"><canvas id="demo-waveform" aria-hidden="true"></canvas></div>
+            </figure>
+            <figure class="plot">
+              <figcaption>Spectrum <span>0–100 Hz</span></figcaption>
+              <div class="plot-graphic"><canvas id="demo-spectrum" aria-hidden="true"></canvas></div>
+            </figure>
+          </div>
+          <figure class="plot well-plot">
+            <figcaption>Well response <span>Schematic</span></figcaption>
+            <div class="plot-graphic"><canvas id="demo-well" aria-hidden="true"></canvas></div>
+          </figure>
+        </div>
+
+        <div class="instrument-controls" id="demo-controls" hidden>
+          <div class="frequency-label">
+            <label for="demo-frequency">Drive frequency</label>
+            <output id="demo-value" for="demo-frequency" aria-hidden="true">60 Hz</output>
+          </div>
+          <input id="demo-frequency" type="range" min="15" max="90" value="60" step="1" aria-valuetext="60 hertz" aria-describedby="demo-response">
+          <div class="frequency-limits" aria-hidden="true"><span>15 Hz</span><span>90 Hz</span></div>
+        </div>
+        <p class="instrument-note" id="instrument-description">A synthetic signal and a schematic well response shown at a slowed playback speed.</p>
+        <p class="sr-only" id="demo-response">Higher frequencies produce more cycles in the time signal and move the spectrum peak to the right. The schematic well tilts most strongly near 60 hertz.</p>
+        <noscript><p class="instrument-note">Enable JavaScript to use the signal demo.</p></noscript>
+      </section>
+    </section>
+
+    <section class="workflows" aria-labelledby="workflow-title">
+      <div class="workflow-heading">
+        <h2 id="workflow-title">Explore the workspace</h2>
+        <p>Follow the experiment from measurement to model.</p>
+      </div>
+      <ul class="workflow-grid">
+        <li>
+          <a class="workflow-card" href="./data-analysis/">
+            <div class="workflow-card-top">
+              <span class="workflow-icon" aria-hidden="true"><span class="icon-signal"></span></span>
+              <span class="workflow-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div><h3>Data analysis</h3><p>Inspect the recordings or analyze your own acceleration CSV.</p></div>
+          </a>
+        </li>
+        <li>
+          <a class="workflow-card" href="./cell-vibration-simulation/">
+            <div class="workflow-card-top">
+              <span class="workflow-icon" aria-hidden="true"><span class="icon-rings"></span></span>
+              <span class="workflow-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div><h3>Simulation</h3><p>Replay recorded motion and explore a culture well’s modeled response.</p></div>
+          </a>
+        </li>
+        <li>
+          <a class="workflow-card" href="./fluid-pilots/">
+            <div class="workflow-card-top">
+              <span class="workflow-icon" aria-hidden="true"><span class="icon-fluid"></span></span>
+              <span class="workflow-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div><h3>Fluid pilots</h3><p>Compare liquid surface response across pilot cases.</p></div>
+          </a>
+        </li>
+        <li>
+          <a class="workflow-card" href="./methods/">
+            <div class="workflow-card-top">
+              <span class="workflow-icon" aria-hidden="true"><span class="icon-methods"></span></span>
+              <span class="workflow-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div><h3>Methods</h3><p>Review how the data was processed and where the models apply.</p></div>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span><strong>IncV6</strong> <span class="footer-name">Vibration workspace</span></span>
+      <a href="./methods/">Methods and sources <span aria-hidden="true">↗</span></a>
+    </div>
+  </footer>
 </body>
 </html>

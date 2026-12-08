@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f5ef">
+<link rel="icon" href="data:,">
+<title>Data analysis | IncV6 Vibration Lab</title>
+<link rel="stylesheet" href="../assets/report.css">
+<link rel="stylesheet" href="../assets/workspace.css">
+</head>
+<body data-view="data-analysis">
+<a class="workspace-skip" href="#workspace-main">Skip to main content</a>
+<div class="workspace-topbar" role="banner">
+  <div class="workspace-wrap workspace-topbar-inner">
+    <a class="workspace-brand" data-workspace-home href="../"><span class="workspace-mark" aria-hidden="true"><i></i><i></i><i></i></span>IncV6 <span>Vibration Lab</span></a>
+    <nav class="workspace-global-nav" aria-label="Main navigation">
+      <a data-workspace-home href="../">Home</a>
+      <a href="../data-analysis/" data-view-link="data-analysis" aria-current="page">Data analysis</a>
+<a href="../cell-vibration-simulation/" data-view-link="cell-vibration-simulation">Simulation</a>
+<a href="../fluid-pilots/" data-view-link="fluid-pilots">Fluid pilots</a>
+<a href="../methods/" data-view-link="methods">Thresholds &amp; methods</a>
+    </nav>
+  </div>
+</div>
+<div class="workspace-wrap workspace-intro">
+  <h1 id="workspaceTitle" tabindex="-1">Data analysis</h1>
+  <p id="workspaceDescription"></p>
+</div>
+<div class="workspace-wrap workspace-context">
+  <header class="workspace-recording">
+    <label for="recordingSelect">Recording <select id="recordingSelect"><option value="original">Original test (17 Nov, 19:06)</option><option value="later">Later recording (18 Nov, 19:05)</option><option value="rotation">Rotation test (18 Nov, 19:37)</option></select></label>
+    <p id="recordingHeading"></p>
+    <span id="recordingTitle" hidden></span><span id="recordingDescription" hidden></span>
+  </header>
+  <button type="button" class="workspace-upload-toggle" id="workspaceUploadToggle" aria-expanded="false" aria-controls="workspaceUpload">Upload CSV <span aria-hidden="true">+</span></button>
+  <div class="workspace-upload-inner" id="workspaceUpload" hidden>
+
+<form id="importForm" class="tools">
+<label for="importCsv">Raw acceleration CSV<input id="importCsv" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" required></label>
+<label for="importUnits">Acceleration units<select id="importUnits"><option value="auto">Detect from headers</option><option value="si">m/s²</option><option value="g">g</option></select></label>
+<button type="submit" class="primary">Analyze CSV</button>
+</form>
+<p class="fine">Use timestamp, X, Y and Z columns with at least 8 seconds of evenly spaced samples. Use ISO recorder timestamps, elapsed seconds, or a <code>time_ms</code> column. Headers without units are read as m/s².</p>
+<p class="fine">Files are processed in this tab. Use the workspace links to keep your CSV and range while switching tools. Reloading clears the upload.</p>
+
+</div>
+  <p class="workspace-status" id="importStatus" role="status" tabindex="-1"></p>
+  <p class="workspace-status" id="workspaceStatus" role="status">Loading recording…</p>
+</div>
+<noscript><p class="workspace-wrap">Enable JavaScript to analyze recordings and replay the simulations.</p></noscript>
+<div class="workspace-wrap workspace-grid">
+  <aside class="workspace-rail"><p>On this page</p><nav id="workspaceSectionNav" aria-label="On this page"></nav></aside>
+  <main id="workspace-main" tabindex="-1" inert>
+    <section id="workspaceRange" data-views="data-analysis cell-vibration-simulation" class="workspace-time-range">
+<h2 id="workspaceRangeTitle">Analyze a time range</h2>
+<p class="fine" id="workspaceRangeHint">Enter recorder clock times or elapsed seconds.</p>
+<form id="rangeForm" class="tools">
+<label for="rangeStart"><span id="workspaceRangeStartLabel">Start window center</span><input id="rangeStart" autocomplete="off" placeholder="19:16:41.126249"></label>
+<label for="rangeEnd"><span id="workspaceRangeEndLabel">End window center</span><input id="rangeEnd" autocomplete="off" placeholder="19:26:41.126249"></label>
+<button class="primary" type="submit" id="workspaceRangeSubmit">Analyze range</button>
+<button id="rangeFirst" type="button">First 5 minutes</button>
+<button id="rangeReset" type="button">Full recording</button>
+</form>
+<p class="status mono" id="rangeStatus" aria-live="polite"></p>
+<p class="fine" id="rangeCoverage"></p>
+</section>
+<section id="overview" data-views="data-analysis"><h2>What the recording shows</h2>
+<div class="cards">
+<div class="metric"><strong id="recordingPeaks">116.25 &amp; 232.50 Hz</strong><span>Strongest recurring narrowband regions in the run-average spectrum</span></div>
+<div class="metric"><strong id="recordingShock">118.81 m/s²</strong><span>Largest single-sample shock after removal of the local axis means</span></div>
+<div class="metric"><strong id="recordingDuration">58 min 15.2 s</strong><span id="recordingCoverage">Recorded time, about 24.3% of the model’s four-hour stabilization window</span></div>
+</div>
+<article class="findings">
+<div><h3 id="recordingToneTitle">Recurring tones at the hotel</h3><p id="recordingToneDetails">Y was the largest contributor at 116.25 and 232.50 Hz. Peaks at 77.50, 116.25, 155.00 and 232.50 Hz fall on approximate multiples of 38.75 Hz. That spacing suggests a possible shared periodic source. The recording contains no controller timestamps or angular channel, so the source and any specific X, Y, Z or θ move remain undetermined.</p></div>
+<div><h3 id="recordingActivityTitle">Early shocks and later tones</h3><p id="recordingActivityDetails">The ten highest distinct shock blocks occurred in the first five minutes. Median one-second vibration was 0.984 m/s² RMS in that period and 0.326 m/s² across the full run. Later, the dominant narrowband frequency shifted between the regions around 116 and 233 Hz.</p></div>
+</article>
+<div class="callout"><strong>Cell-pattern interpretation.</strong> Some measured tones are close to model frequencies, and some amplitudes exceed the corresponding values in the notes. Measurements at the sensor alone cannot establish motion in the liquid, a change in cell distribution, or an allowable exposure.</div>
+</section>
+
+<section id="rotationPanel" data-views="data-analysis" hidden><h2>Rotation and apparent tilt</h2>
+<p class="lead">Changes in the sensor’s mean acceleration show when its orientation relative to gravity may have changed. A three-axis accelerometer cannot recover rotation about gravity, the robot’s θ position, or its rotational speed from this recording. <a href="https://convergenceinstruments.com/pdf/vibration_sentry_e_usersmanual.pdf">Vibration Sentry E manual, section 6.8</a></p>
+<article>
+<div class="tiles" id="rotationStats"></div>
+<p class="fine" id="rotationReference"></p>
+<div class="tools"><label for="rotationMode">Rotation chart<select id="rotationMode"><option value="tilt">Apparent tilt from end reference</option><option value="acceleration">Mean X/Y/Z acceleration</option></select></label><button id="rotationDownload" type="button">Download rotation data CSV</button></div>
+<figure><canvas id="rotationPlot" role="img" aria-label="Rotation test apparent tilt or average acceleration by elapsed time"></canvas>
+<figcaption id="rotationFigcaption"></figcaption></figure>
+<p class="status mono" id="rotationRead" aria-live="polite"></p>
+<p class="fine">Tilt is shown for full one-second blocks whose mean acceleration magnitude is between 0.85 and 1.15 g and whose combined vibration RMS is at most 0.15 g. These screening limits reduce motion interference. Smooth movement can still bias the apparent angle. The chart leaves gaps where a block fails either check.</p>
+</article></section>
+
+<section id="range" data-views="data-analysis"><h2>Selected range results</h2>
+<article>
+<div class="tiles" id="rangeStats"></div>
+<div id="rangeContent">
+<div class="tools"><label for="rangeSeries">Dominant frequency series<select id="rangeSeries"><option value="2">Combined X/Y/Z</option><option value="5">Sensor X</option><option value="6">Sensor Y</option><option value="7">Sensor Z</option></select></label></div>
+<figure><canvas id="rangeTrend" tabindex="0" aria-describedby="workspacePlotKeys" role="img" aria-label="Dominant FFT frequency by selected window center"></canvas>
+<figcaption>Each dot is the strongest frequency bin in one window. Click the chart for that window’s frequency and RMS.</figcaption></figure>
+<figure><canvas id="rangeRms" tabindex="0" aria-describedby="workspacePlotKeys" role="img" aria-label="Combined RMS acceleration by selected window center"></canvas>
+<figcaption>Each RMS value uses the full 8-second window after subtracting its axis means.</figcaption></figure>
+<div class="tools"><output id="rangeTrendRead" class="mono" aria-live="polite"></output><button id="rangeInspect" type="button" hidden>Open window details</button></div>
+<div class="split">
+<div class="scroll"><table><caption>Most frequent dominant FFT bins for the selected series</caption><thead><tr><th scope="col">Frequency (Hz)</th><th scope="col">Windows</th><th scope="col">Share</th></tr></thead><tbody id="rangeFreqRows"></tbody></table></div>
+<div class="scroll"><table><caption>Acceleration per selected window, summarized by sensor axis</caption><thead><tr><th scope="col">Axis</th><th scope="col">Median RMS</th><th scope="col">P95 RMS</th><th scope="col">Max RMS</th></tr></thead><tbody id="rangeAxisRows"></tbody></table></div>
+</div><p class="fine" style="margin-top:8px">RMS values are in m/s². Adjacent windows share seven seconds of samples. The range sample peak uses an eight-second baseline. The shock table uses one-second baselines, so its peak values can differ.</p>
+</div>
+<div class="tools"><button id="rangeDownload" type="button">Download selected windows CSV</button><a href="../cell-vibration-simulation/#pattern" data-view-link="cell-vibration-simulation" data-view-anchor="pattern">Replay this time range</a></div>
+</article>
+<article id="rangeTheory" hidden>
+<h3>Cell-pattern comparison for this range</h3>
+<p class="fine">Threshold comparisons use measured sensor acceleration and treat the model frequencies as drive frequencies. The second percentage also requires the measured bin to be at least 6 dB above its local background.</p>
+<div class="tools"><label for="rangePlate">Labware<select id="rangePlate"></select></label><label for="rangeModeSort">Sort by<select id="rangeModeSort"><option value="freq">Frequency</option><option value="share">Above threshold + 6 dB</option><option value="ratio">P95 / model threshold</option></select></label><button id="rangeModeDownload" type="button">Download labware range CSV</button></div>
+<div class="scroll"><table><caption id="rangeModeCaption"></caption><thead><tr><th scope="col">Mode</th><th scope="col">Target (Hz)</th><th scope="col">Model threshold (m/s²)</th><th scope="col">Median peak (m/s²)</th><th scope="col">P95 peak (m/s²)</th><th scope="col">Max peak (m/s²)</th><th scope="col">Above threshold</th><th scope="col">Above threshold + 6 dB</th></tr></thead><tbody id="rangeModeRows"></tbody></table></div>
+</article></section>
+
+<section id="pattern" data-views="cell-vibration-simulation" data-route-hidden><h2>Replay setup</h2>
+<p class="lead">Choose a recording segment and labware, then replay beads or compare cell culture scenarios at different seeding ages. <a href="#workspaceRange">Change the replay time range</a>.</p>
+<article id="replayPanel">
+<p class="status mono" id="replayRange" aria-live="polite">Loading recorded acceleration…</p>
+<fieldset class="replay-orientation" id="replayOrientation" aria-describedby="replayOrientationHelp replayOrientationStatus" hidden>
+<legend>Vibration Sentry orientation</legend>
+<p class="fine" id="replayOrientationHelp">Choose where the sensor’s positive Y axis pointed while recording. These are top views, with plate +X pointing right and plate +Y pointing up. Use the edge-aligned, face-up placement.</p>
+<div class="orientation-options">
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="top"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward top</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="right"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward right</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="bottom"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward bottom</label>
+<label class="orientation-choice"><input type="radio" name="replayOrientation" value="left"><span class="orientation-plate" aria-hidden="true"><span class="orientation-sensor"><span>VSE</span></span></span>+Y toward left</label>
+</div>
+<p class="fine" id="replayOrientationStatus" aria-live="polite"></p>
+</fieldset>
+<div id="replayControls" hidden>
+<div class="tools replay-options">
+<label for="replaySegment">Segment<select id="replaySegment">
+<option value="moving">Moving on robot</option>
+<option value="moving-pattern">Moving on robot · Pattern illustration</option>
+<option value="setdown">Set-down at nest</option>
+<option value="seated">Seated in nest</option>
+</select></label>
+<label for="replayLabware">Labware<select id="replayLabware"></select></label>
+<label for="cultureType">Cell type<select id="cultureType" aria-controls="cultureSettings"></select></label>
+<div id="replayRectPatternControl" hidden><label for="replayRectPattern">Rectangular pattern<select id="replayRectPattern"><option value="lines">Lengthwise lines</option><option value="grid">Grid</option></select></label></div>
+<div id="replaySeatedReferenceControl" hidden><label for="replaySeatedReference">Seated 6-well reference<select id="replaySeatedReference"><option value="modes">Supplied .txt modes</option><option value="auto">Auto · experimental references first</option><option value="speaker17">~17 Hz · speaker trial</option><option value="stage60">60 Hz Z · stage video</option></select></label></div>
+<div id="replayTargetControl" hidden><label for="replayTarget">Pattern frequency<select id="replayTarget"></select></label></div>
+<div id="replayThresholdControl" hidden><label for="replayThresholdBasis">Threshold basis<select id="replayThresholdBasis"><option value="model">Supplied .txt</option><option value="force">49 µm · fixed-force preview</option></select></label></div>
+<label for="replayGain">Illustration sensitivity<select id="replayGain"><option value="1">1×</option><option value="4">4×</option><option value="12">12×</option></select></label>
+</div>
+<div class="culture-settings" id="cultureSettings" hidden>
+<div class="tools">
+<label for="cultureState">Cell state<select id="cultureState"></select></label>
+<label for="cultureMedium">Medium<select id="cultureMedium"></select></label>
+<label for="cultureAge">Time since seeding at range start (min)<input id="cultureAge" type="number" min="0" max="40320" step="0.1" value="0"></label>
+<button id="cultureFresh" type="button">Fresh (0 min)</button>
+<button id="cultureFourHours" type="button">After 4 h</button>
+<label for="cultureMuscleStage" id="cultureMuscleStageControl" hidden>C2C12 culture stage<select id="cultureMuscleStage"><option value="growth">Growing myoblasts</option><option value="differentiate">Differentiation scenario</option></select></label>
+<label for="cultureDifferentiationStart" id="cultureDifferentiationStartControl" hidden>Differentiation started after seeding (days)<input id="cultureDifferentiationStart" type="number" min="0" max="28" step="0.1" value="2"></label>
+<button id="cultureDaySeven" type="button" hidden>After 7 days</button>
+</div>
+<p class="fine" id="cultureMediumReadout"></p>
+<details>
+<summary>Cell, medium and fill assumptions</summary>
+<div>
+<p class="fine" id="cultureProfileNote"></p>
+<div class="tools">
+<label for="cultureDiameter">Cell diameter (µm)<input id="cultureDiameter" type="number" min="1" max="100" step="0.1"></label>
+<label for="cultureCellDensity">Cell density (kg/m³)<input id="cultureCellDensity" type="number" min="850" max="1350" step="1"></label>
+<label for="cultureFill">Fill per well (mL)<input id="cultureFill" type="number" min="0.01" step="0.01"></label>
+<label for="cultureMidpoint" id="cultureMidpointControl">Median time to attach after contact (h)<input id="cultureMidpoint" type="number" min="0.01" max="168" step="0.01" value="2"></label>
+<label for="cultureFixed" id="cultureFixedControl" hidden>Initially attached (%)<input id="cultureFixed" type="number" min="0" max="100" step="1" value="50"></label>
+<label for="cultureSpreadHalf" id="cultureSpreadHalfControl" hidden>Time to half spread after attachment (h)<input id="cultureSpreadHalf" type="number" min="0.01" max="168" step="0.01"></label>
+</div>
+<div class="tools" id="cultureCustom" hidden>
+<label for="cultureDensity">Medium density (kg/m³)<input id="cultureDensity" type="number" min="850" max="1350" step="1" value="1000"></label>
+<label for="cultureViscosity">Dynamic viscosity (mPa·s)<input id="cultureViscosity" type="number" min="0.2" max="10" step="0.001" value="1"></label>
+<label for="cultureTension">Surface tension (mN/m)<input id="cultureTension" type="number" min="20" max="90" step="0.1" value="72"></label>
+</div>
+<p class="fine">The age-based state uses estimated settling and an assumed attachment curve. Its default 2-hour median after bottom contact is a scenario setting for all adherent cell types. Before the selected range, the model assumes quiet incubation. During playback it accumulates motion and holds cells in place once attached.</p>
+<p class="fine">Spreading is a top-view illustration. The half-spread time controls how quickly attached cells approach the illustrated outline. Preset times and final footprints are scenario assumptions. For cells you explicitly set as already attached, spreading time is counted from seeding.</p>
+<p class="fine" id="culturePilotAssumptions" hidden>The NIH/3T3 pilot uses saved CompuCell3D lattice contours for four isolated cells on an idealized flat surface. The time setting rescales the pilot’s assumed clock. The biological timing and final footprint require microscopy calibration. The recorded-motion and liquid models run independently.</p>
+<p class="fine" id="cultureMuscleNote" hidden>In the C2C12 differentiation scenario, the myotube illustration starts one day after the chosen differentiation start, then lengthens over four model days. These times are illustrative. The outline represents a fused group. The simulator counts cells from the seeding population and uses the medium selection for liquid properties.</p>
+<p class="fine"><a href="https://doi.org/10.1016/j.jmbbm.2021.105024">Published culture-medium density and viscosity measurements</a></p>
+</div>
+</details>
+</div>
+<div class="replay-playback" id="replayPlayback" role="group" aria-label="Simulation playback">
+<div class="tools">
+<button id="replayPlay" type="button" class="primary" disabled>Play</button>
+<button id="replayReset" type="button">Reset beads</button>
+<button id="replayBack" type="button">Back 1 s</button>
+<button id="replayNext" type="button">Forward 1 s</button>
+<label for="replaySpeed">Playback speed<select id="replaySpeed"><option value="1" selected>1× · recorder speed</option><option value="4">4×</option><option value="16">16×</option></select></label>
+</div>
+<div class="replay-scrub">
+<label for="replayScrub">Replay position</label>
+<input id="replayScrub" type="range" min="0" max="0" value="0" step="1">
+</div>
+</div>
+<div class="replay-layout">
+<figure class="replay-figure">
+<canvas id="replayWell" role="img" aria-describedby="replayWellCaption" aria-label="Illustrative bead motion driven by recorded acceleration"></canvas>
+<figcaption id="replayWellCaption">Each well uses the same recording. A .txt pattern qualifies when the measured peak near its target exceeds its listed acceleration threshold. The notes list a 4-hour stabilization window. Crossing a threshold in one FFT window triggers the illustration and leaves formation time undetermined.</figcaption>
+<p id="replayBeadSpec" class="fine">Beads represent the 45–53 µm fluorescent orange polyethylene grade at 1.00 g/cm³ nominal density. A 49 µm midpoint bead has a calculated mass of 61.6 ng. Dots are enlarged for visibility. <a href="https://www.cospheric.com/UVPMSBO_fluorescent_orange_spheres_density100.htm">Cospheric UVPMS-BO-1.00</a></p>
+<p id="cultureCaption" class="fine" hidden>Cell outlines are enlarged in the plate view. Lighter liquid shading marks a higher surface. Settling, attachment and spreading are scenario estimates. <a href="../methods/#theory" data-view-link="methods" data-view-anchor="theory">See the bead thresholds</a>.</p>
+<p id="cultureLegend" class="fine culture-legend" hidden><span>Suspended</span><span>Bottom contact</span><span>Attached</span></p>
+<section class="replay-surface" aria-labelledby="replaySurfaceHeading">
+<h3 id="replaySurfaceHeading">Liquid waves</h3>
+<div class="tools"><label for="replaySurfaceSource">Wave source<select id="replaySurfaceSource"><option value="recorded">Recorded acceleration estimate</option><option value="pilot" disabled>OpenFOAM pilot</option></select></label></div>
+<p class="fine" id="replaySurfaceNote"></p>
+<canvas id="replaySurfacePreview" role="img" aria-label="Liquid surface departure from its mean level" aria-describedby="replaySurfaceReadout"></canvas>
+<p id="replaySurfaceReadout" class="fine mono"></p>
+<div id="replayPilotControls" hidden>
+<div class="replay-scrub"><label for="replayPilotScrub">Independent pilot time</label><input type="range" id="replayPilotScrub" min="0" max="0" step="1" value="0"></div>
+<div class="tools"><button id="replayPilotPlay" type="button">Play pilot at 0.1×</button></div>
+</div>
+</section>
+</figure>
+<div class="replay-readout">
+<p><strong>Recorded acceleration</strong> <span class="fine">(m/s²)</span></p>
+<dl class="replay-measures">
+<div><dt>Sensor X</dt><dd id="replayX"></dd></div>
+<div><dt>Sensor Y</dt><dd id="replayY"></dd></div>
+<div><dt>Sensor Z</dt><dd id="replayZ"></dd></div>
+</dl>
+<p class="fine"><strong>Plate axes used in replay</strong> (m/s²)</p>
+<dl class="replay-measures">
+<div><dt>Plate X</dt><dd id="replayPlateX"></dd></div>
+<div><dt>Plate Y</dt><dd id="replayPlateY"></dd></div>
+<div><dt>Plate Z</dt><dd id="replayPlateZ"></dd></div>
+</dl>
+<p class="mono fine" id="replayTime"></p>
+<div id="cultureReadout" hidden>
+<dl class="replay-measures">
+<div><dt>Time since seeding</dt><dd id="cultureAgeReadout"></dd></div>
+<div><dt>Modeled attached</dt><dd id="cultureAttached"></dd></div>
+<div><dt>Bottom contact</dt><dd id="cultureSettled"></dd></div>
+</dl>
+<p class="fine" id="cultureTimingNote"></p>
+</div>
+<div class="culture-morphology" id="cultureMorphology" hidden>
+<h3>Cell shape and size</h3>
+<div class="culture-shapes">
+<figure><canvas id="cultureSeedShape" width="152" height="96" role="img"></canvas><figcaption>At seeding</figcaption></figure>
+<figure><canvas id="culturePlayheadShape" width="152" height="96" role="img"></canvas><figcaption>At playhead</figcaption></figure>
+</div>
+<p class="fine" id="cultureShapeNote"></p>
+<p class="fine" id="culturePilotInfo" hidden></p>
+<p class="fine"><a id="cultureShapeSource">Cell reference</a></p>
+</div>
+<h3 id="replayModeHeading">Moving / robot transport</h3>
+<p class="fine" id="replayModeNote"></p>
+<p class="fine" id="replayTrialNote" hidden></p>
+<p class="fine" id="replayThresholdNote" hidden>Fixed force keeps each listed force limit and divides it by the calculated mass of a 49 µm bead. This preview compares screening thresholds. The physical onset depends on the liquid response.</p>
+<p class="fine" id="replayGridNote" hidden></p>
+<div id="replayModeTable" class="scroll" hidden><table>
+<thead><tr><th scope="col">Mode</th><th scope="col">Target</th><th scope="col">Measured peak (m/s²)</th><th scope="col">Threshold (m/s²)</th><th scope="col">Peak / threshold</th><th scope="col">≥6 dB prominence</th><th scope="col">Spacing</th></tr></thead>
+<tbody id="replayModeRows"></tbody>
+</table></div>
+</div>
+</div>
+<details class="replay-liquid" id="replayDetails" open><summary>Liquid response and sensor traces</summary><div>
+<section aria-labelledby="replayLiquidHeading" style="padding-top:0">
+<h3 id="replayLiquidHeading">Media and estimated liquid response</h3>
+<p id="replayGeometry" class="fine"></p>
+<dl class="replay-measures">
+<div><dt>Media per well</dt><dd id="replayFill"></dd></div>
+<div><dt>Mean fill depth</dt><dd id="replayDepth"></dd></div>
+</dl>
+<p id="replayLiquidMissing" class="fine" hidden>Specify the media volume for this labware to calculate its fill depth and liquid response.</p>
+<div id="replayLiquidDetails" hidden>
+<p id="replayLiquidFrequencies" class="fine"></p>
+<canvas id="replayLiquidSurface" role="img" aria-label="Estimated liquid surface profiles along the plate length and width"></canvas>
+<p id="replayLiquidResponse" class="fine mono"></p>
+<p id="replayLiquidLimit" class="fine" hidden>Estimated wall rise is large relative to the available liquid depth or freeboard. Read this frame qualitatively.</p>
+<p id="replayRadialFrequency" class="fine" hidden></p>
+<p class="fine" id="replayLiquidModel"></p>
+<p class="fine"><a href="https://doi.org/10.3390/app14114522">Lateral sloshing model reference</a></p>
+</div>
+</section>
+<figure>
+<canvas id="replayWave" role="img" aria-label="Raw X Y and Z acceleration in a one-second neighborhood of the playhead"></canvas>
+<figcaption><span class="replay-x">X</span>, <span class="replay-y">Y</span>, <span class="replay-z">Z</span>. Raw acceleration near the playhead, including gravity.</figcaption>
+</figure>
+</div></details>
+<p class="fine">Playback holds the last frame. Reset returns to the selected start and restores the chosen initial state. Play after completion repeats the same scenario.</p>
+</div>
+</article>
+</section>
+<section id="cfdSection" data-views="fluid-pilots" data-route-hidden aria-labelledby="cfdHeading">
+<h2 id="cfdHeading">OpenFOAM fluid and tracer pilots</h2>
+<p class="fine" id="cfdAvailability">Loading saved solver results…</p>
+<article id="cfdPanel" hidden>
+<div class="tools">
+<label for="cfdCase">Solver run<select id="cfdCase"></select></label>
+<label for="cfdSpeed">Playback speed<select id="cfdSpeed"><option value="0.1">0.1×</option><option value="0.25" selected>0.25×</option><option value="1">1×</option></select></label>
+</div>
+<div class="replay-layout">
+<figure class="replay-figure">
+<canvas id="cfdCrossSection" role="img" aria-label="Computed fluid cross section with passive tracers"></canvas>
+<canvas id="cfdSurfacePlot" role="img" aria-label="Computed local liquid-surface elevation relative to the mean fill depth"></canvas>
+<figcaption>Orange dots are passive tracers enlarged for visibility. The lower plot shows surface elevation relative to the mean fill depth. Its vertical scale stays fixed throughout the selected run.</figcaption>
+</figure>
+<div class="replay-readout">
+<p class="fine" id="cfdForcing"></p>
+<dl id="cfdMeasurements" class="replay-measures"></dl>
+<p class="fine" id="cfdInterpretation"></p>
+</div>
+</div>
+<div class="replay-scrub">
+<label for="cfdScrub">Solver time <output id="cfdTime" for="cfdScrub"></output></label>
+<input id="cfdScrub" type="range" min="0" max="0" value="0" step="1">
+</div>
+<div class="tools">
+<button id="cfdPlay" type="button" class="primary">Play</button>
+<button id="cfdReset" type="button">Reset</button>
+</div>
+<p class="fine">Each run solves the motion of air and a water-like liquid offline using straight walls and an idealized wall wetting condition. The computed mean fill depth uses the modeled internal cross section. The approximate liquid replay above uses the nominal area listed by the labware manufacturer. The orange tracers stand in for the 45–53 µm polyethylene beads and follow liquid velocity. This tracer model omits bead contact, settling and surface trapping.</p>
+</article>
+</section>
+
+<section id="timeline" data-views="data-analysis"><h2>Frequency by timestamp</h2>
+<p class="lead">Use the recorder clock or click the color map to find the nearest 8-second spectrum. The estimates are updated at 1-second intervals. Each raw sample is an acceleration measurement, and frequency is estimated from the surrounding waveform.</p>
+<article>
+<h3>Time–frequency map</h3>
+<figure><canvas id="heat" tabindex="0" aria-describedby="workspacePlotKeys" role="img" aria-label="Spectrogram showing frequency on the vertical axis and elapsed time on the horizontal axis. The frequency table provides exact window values."></canvas>
+<figcaption><span id="heatLow"></span><span class="key" aria-hidden="true"></span><span id="heatHigh"></span> dB re 1 m/s² peak. Each display column combines up to six successive window centers. The vertical line follows the selected spectrum.</figcaption></figure>
+<h3>One-second vibration level</h3>
+<figure><canvas id="rms" tabindex="0" aria-describedby="workspacePlotKeys" role="img" aria-label="Combined acceleration RMS versus elapsed time. The shock table identifies the largest shocks."></canvas><figcaption>Combined X/Y/Z RMS after removing each axis mean within its own one-second block. The plot shows the maximum block RMS in each display column.</figcaption></figure>
+<div class="tools">
+<form id="lookup"><label for="time">Recorder clock or elapsed seconds<input id="time" autocomplete="off" placeholder="19:16:13.126249 or 572"></label><button class="primary" type="submit">Find window</button></form>
+<button id="download" type="button">Download timestamp CSV</button>
+</div>
+<p class="status" id="lookupStatus" aria-live="polite"></p>
+<div class="tiles" id="current"></div>
+<div class="scroll"><table><caption>Strongest bin on each sensor axis in the selected spectrum</caption><thead><tr><th scope="col">Sensor axis</th><th scope="col">Frequency (Hz)</th><th scope="col">Peak amplitude (m/s²)</th></tr></thead><tbody id="axisNow"></tbody></table></div>
+<details open><summary>Browse all analysis timestamps</summary><div>
+<div class="scroll"><table><caption id="windowCaption">Window centers on 17 November 2026. All times are recorder time.</caption><thead><tr><th scope="col">Center time</th><th scope="col">Elapsed (s)</th><th scope="col">Combined peak (Hz)</th><th scope="col">Combined peak (m/s²)</th><th scope="col">Above local background (dB)</th><th scope="col">X (Hz)</th><th scope="col">Y (Hz)</th><th scope="col">Z (Hz)</th></tr></thead><tbody id="windowRows"></tbody></table></div>
+<div class="page"><button type="button" id="prev">Previous</button><button type="button" id="next">Next</button><span class="fine" id="pagination"></span></div>
+</div></details>
+</article></section>
+
+<section id="spectrum" data-views="data-analysis"><h2>Spectrum and shocks</h2>
+<p class="lead">The average spectrum summarizes recurring vibration. The shock table locates brief acceleration spikes from the time series.</p>
+<article>
+<div class="tools"><label for="axis"><span id="spectrumHeading">Run-average spectrum</span><select id="axis"><option value="1">Combined X/Y/Z</option><option value="2">Sensor X</option><option value="3">Sensor Y</option><option value="4">Sensor Z</option></select></label></div>
+<p class="fine" id="spectrumRangeStatus" role="status"></p>
+<figure id="spectrumFigure"><canvas id="spectrumPlot" role="img" aria-label="Average acceleration spectrum for the selected FFT windows. Peak values are available in the table below."></canvas><figcaption id="spectrumCaption">Quadratic mean across windows of equivalent sinusoidal peak amplitude. Click the spectrum to inspect the nearest 0.125 Hz bin.</figcaption></figure>
+<div class="workspace-spectrum-inspector" id="workspaceSpectrumInspect"><label for="workspaceSpectrumBin">Inspect frequency</label><input type="range" id="workspaceSpectrumBin" min="0" max="0" step="1" value="0" aria-describedby="spectrumRead"></div>
+<p class="status mono" id="spectrumRead" aria-live="polite"></p>
+<div class="scroll" id="spectrumPeakTable"><table><caption>Strongest combined spectral peaks at least 6 dB above their local background</caption><thead><tr><th scope="col">Frequency (Hz)</th><th scope="col">Combined (m/s² peak)</th><th scope="col">X (m/s² peak)</th><th scope="col">Y (m/s² peak)</th><th scope="col">Z (m/s² peak)</th><th scope="col">Above background (dB)</th></tr></thead><tbody id="runPeaks"></tbody></table></div>
+</article>
+<article><h3>Largest distinct shocks</h3>
+<div class="scroll"><table><caption>Highest peak acceleration in selected one-second blocks. Selected blocks are at least three seconds apart. Click a shock time to inspect its surrounding spectrum.</caption><thead><tr><th scope="col">Peak time</th><th scope="col">Peak (m/s²)</th><th scope="col">Block RMS (m/s²)</th><th scope="col">X RMS</th><th scope="col">Y RMS</th><th scope="col">Z RMS</th></tr></thead><tbody id="shockRows"></tbody></table></div>
+</article></section>
+
+<section id="theory" data-views="methods" data-route-hidden><h2>Comparison with the cell-pattern model</h2>
+<p id="theoryLead" class="lead">The supplied text lists 131 modeled frequencies, pattern spacings, force limits and acceleration thresholds across four labware geometries. The test record does not identify the installed labware, so each geometry is shown.</p>
+<article>
+<h3 id="modelExamplesHeading">Closest examples to the recurring bands</h3>
+<div class="scroll"><table><caption id="modelExamplesCaption">Examples near the measured 116 Hz or 233 Hz regions. The target-specific calculation uses nearby FFT bins in each individual window.</caption><thead><tr><th scope="col">Labware</th><th scope="col">Mode</th><th scope="col">Target (Hz)</th><th scope="col">Spacing (mm)</th><th scope="col">Model threshold (m/s²)</th><th scope="col">Measured P95 (m/s² peak)</th><th scope="col">Above threshold + 6 dB</th></tr></thead><tbody id="examples"></tbody></table></div>
+<p id="modelExamplesNote" class="fine" style="margin-top:10px">The 116.60 Hz Greiner target lies 0.35 Hz above the 116.25 Hz run-average peak, and the 231.60 Hz rectangular target lies 0.90 Hz below the 232.50 Hz peak. Those gaps exceed the narrow comparison bands at the run-average peak centers. The percentages come from energy measured near each model frequency in individual windows, including shifts and nearby spectral content.</p>
+</article>
+<article>
+<h3 id="allModelFrequencies">All model frequencies</h3>
+<div class="tools"><label for="plate">Labware<select id="plate"></select></label><label for="order">Sort by<select id="order"><option value="freq">Frequency</option><option value="match">Above threshold + 6 dB</option><option value="ratio">P95 / model threshold</option></select></label><button id="modeDownload" type="button">Download comparison CSV</button></div>
+<div class="scroll"><table><caption id="modeCaption"></caption><thead><tr><th scope="col">Mode</th><th scope="col">Target (Hz)</th><th scope="col">Spacing (mm)</th><th scope="col">Force limit (pN)</th><th scope="col">Threshold (m/s²)</th><th scope="col">Median</th><th scope="col">P95</th><th scope="col">Max</th><th scope="col">Above threshold</th><th scope="col">Above threshold + 6 dB</th><th scope="col">Max window center</th></tr></thead><tbody id="modeRows"></tbody></table></div>
+<p class="fine" style="margin-top:10px">Median, P95 and max are combined spectral peak amplitudes in m/s². Percentages refer to overlapping windows. Intermittent shocks or broadband noise can raise a near-target bin. Even a locally prominent exceedance is a screening result.</p>
+</article>
+<article class="findings">
+<div><h3>What the theory can explain</h3><p>For a fluid surface responding to vibration, the geometry, fill depth, fluid properties, drive direction and amplitude can affect the standing-wave pattern. A controlled study used Faraday waves to pattern cells in liquid. In such a system the surface-wave frequency can differ from the drive frequency, commonly by a factor of two in the subharmonic regime. The supplied notes do not state which frequency they tabulate. This report screens the numbers as direct drive targets. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5446052/">Primary cell-patterning study</a></p></div>
+<div><h3>What would verify the connection</h3><p>Record the loaded plate and the shelf simultaneously for a full four-hour stabilization period. Use synchronized controller logs and a robot-idle baseline, then repeat isolated moves for X, Y, Z and θ. Compare well images or a spatial cell-density measurement against the idle control and the predicted spacing for the actual labware. Confirm the model’s drive-frequency definition and peak or RMS convention before applying its thresholds.</p></div>
+</article>
+</section>
+
+<section id="method" data-views="methods" data-route-hidden><h2>Methods and sources</h2>
+<article><ul class="method">
+<li><strong>Acquisition.</strong> <span id="acquisitionText"><span id="sampleCount"></span> raw samples from <span id="recordStart"></span> through <span id="recordEnd"></span>. <span id="acquisitionDetails">All successive timestamps differed by 1,249–1,251 µs, consistent with 800 Hz and a 400 Hz Nyquist limit. No gaps were observed at the export’s timestamp precision. The recorder time zone and actual sensor-clock calibration are unspecified. The <i>g</i> export matched the SI export at every timestamp and agreed with the standard <i>g</i> conversion within 0.000006 m/s² per axis. The SI export was used for the calculations.</span></span></li>
+<li><strong>Windowed spectrum.</strong> <span id="fftText">Per-axis means removed, 6,400 samples, Hann window, 0.125 Hz FFT bin spacing, 1 s hop. The peak search covers 1–395 Hz. Bin spacing describes the computational grid. Closely spaced tones may blend, and sensor-clock error can shift the true frequency. The 8-second spectrum smears short transients in time. Timestamp lookup uses the closest center and indicates the edge assignment when the last short tail sits beyond its window.</span></li>
+<li><strong>Amplitude and direction.</strong> FFT bin amplitudes use the window’s coherent gain and a one-sided peak convention. The combined bin level is √(X² + Y² + Z²), computed from the three individual bin amplitudes. It neither identifies phase nor determines well-normal forcing. The axis letters refer to the accelerometer. Its mounting orientation relative to the robot and plate is undocumented. A sinusoidal RMS level equals its peak level divided by √2. The text supplies no amplitude convention, derivation or independent validation of its thresholds.</li>
+<li><strong>Mode screen.</strong> Each target uses the largest combined amplitude among the nearest FFT bin and its two immediate neighbors, a center-frequency difference of up to 0.1875 Hz. Local prominence is 20 log₁₀(amplitude / local median). The background uses neighboring bins 0.5–2 Hz from the target’s nearest bin on either side. The second percentage requires both threshold exceedance and at least 6 dB of local prominence, a descriptive filter. Overlapping windows and adjacent bins make these results correlated.</li>
+<li><strong>Shocks and sensitivity.</strong> One-second blocks use de-meaned axis acceleration for time-domain RMS and vector peak. The last block has <span id="lastBlock">160</span> samples. The manufacturer’s typical broadband RMS sensor noise at 800 Hz is about 0.044 m/s² on X/Y and 0.087 m/s² on Z. These are broadband specifications. Frequency-bin sensitivity depends on measurement conditions and should be checked against a measured baseline. No installation-specific calibration, frequency response or high-pass setting was supplied.</li>
+</ul>
+<h3>Source files</h3>
+<ul id="fileList" class="sources"></ul>
+<p class="fine">Instrument and methods references. <a href="https://convergenceinstruments.com/pdf/vibration_sentry_e_usersmanual.pdf">Vibration Sentry E user manual</a> · <a href="https://convergenceinstruments.com/pdf/vibration_sentry_e_datasheet.pdf">Vibration Sentry E datasheet</a> · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5446052/">Bioacoustic-enabled patterning of human iPSC-derived cardiomyocytes</a></p>
+</article></section>
+
+<p id="workspacePlotKeys" class="sr-only">Use the Left and Right arrow keys to inspect windows. Use Home and End to jump to the first or last window.</p>
+  </main>
+</div>
+<footer class="workspace-footer"><div class="workspace-wrap"><span>IncV6 Vibration Lab</span>
+<a href="../IncV6_Vibration_Analysis.html">Standalone HTML report</a></div></footer>
+<script type="text/plain" id="csvAnalyzer">'use strict';
+
+const reportProgress=message=>self.postMessage({progress:message});
+const round6=value=>Math.round(value*1e6)/1e6;
+const mean=(x)=>x.reduce((sum,v)=>sum+v,0)/x.length;
+function quantile(sorted,q){
+  const x=(sorted.length-1)*q,i=Math.floor(x);
+  return sorted[i]+(sorted[Math.ceil(x)]-sorted[i])*(x-i);
+}
+function median(values){return quantile(values.sort((a,b)=>a-b),.5);}
+function bytes64(bytes){
+  let result='';
+  for(let i=0;i<bytes.length;i+=16384) result+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  return btoa(result);
+}
+function fields(line,separator){
+  if(!line.includes('"')) return line.split(separator).map(x=>x.trim());
+  const all=[];let field='',quoted=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){
+      if(quoted&&line[i+1]==='"'){field+='"';i++;}
+      else quoted=!quoted;
+    }else if(c===separator&&!quoted){all.push(field.trim());field='';}
+    else field+=c;
+  }
+  if(quoted) throw new Error('Unexpected quote in CSV.');
+  all.push(field.trim());return all;
+}
+function header(line){
+  for(const delimiter of [',','\t',';']){
+    const names=fields(line,delimiter).map(s=>s.toLowerCase());
+    const axes=['x','y','z'].map(a=>names.findIndex(n=>new RegExp('^'+a+'(?:$|[\\s_:(\\[])').test(n)));
+    const time=names.findIndex(n=>/^(?:timestamp|time|elapsed|date)(?:$|[\s_:(\[])/.test(n));
+    if(time>=0&&axes.every(i=>i>=0)){
+      const units=axes.map(i=>/(^|[\s_:([])g(?:$|[\s)\]])/.test(names[i])?'g':/(?:m\s*\/\s*s|m_s2)/.test(names[i])?'si':null);
+      if(units.includes('g')&&units.includes('si')) throw new Error('Use one acceleration unit across all three axes.');
+      const millis=/(?:^|[\s_(])(?:ms|milliseconds)(?:$|[\s)])/i.test(names[time]);
+      return {delimiter, axes,time, units:units.find(Boolean)||'si',milliseconds:millis};
+    }
+  }
+  return null;
+}
+function numeric(s){return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s);}
+const dates=new Map();
+function parseTime(value,milliseconds){
+  if(numeric(value)) return {type:'elapsed',us:Math.round(Number(value)*(milliseconds?1e3:1e6))};
+  const m=value.match(/^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z?$/i);
+  if(!m) return null;
+  const key=m[1]+'-'+m[2]+'-'+m[3];
+  if(!dates.has(key)){
+    const day=Date.parse(key+'T00:00:00Z');
+    dates.set(key,Number.isFinite(day)&&new Date(day).toISOString().slice(0,10)===key?day*1000:NaN);
+  }
+  const h=Number(m[4]),min=Number(m[5]),s=Number(m[6]);
+  if(h>23||min>59||s>59) return null;
+  return {type:'clock',us:dates.get(key)+1e6*(h*3600+min*60+s)+Number((m[7]||'').padEnd(6,'0'))};
+}
+async function readRecording(file,requestedUnits){
+  const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let capacity=16384,a=Array.from({length:3},()=>new Float64Array(capacity)),t=new Float64Array(capacity);
+  let lineNumber=0,count=0,shape=null,timeType=null,firstUs=0,previous=0,low=Infinity,high=0;
+  const delta={};
+  let factor=1;
+  function readLine(line){
+    lineNumber++;
+    line=line.trim();
+    if(!line) return;
+    if(!shape){
+      shape=header(line);
+      if(shape) factor=(requestedUnits==='auto'?shape.units:requestedUnits)==='g'?9.80665:1;
+      if(!shape&&lineNumber>=20) throw new Error('CSV needs a header with timestamp, X, Y and Z columns.');
+      return;
+    }
+    const row=fields(line,shape.delimiter), time=parseTime(row[shape.time]||'',shape.milliseconds);
+    const xyz=shape.axes.map(j=>row[j]||'');
+    if(!time||!Number.isSafeInteger(time.us)||xyz.some(x=>!numeric(x)||!Number.isFinite(Number(x)*factor))){
+      throw new Error('Invalid timestamp or acceleration on line '+lineNumber+'.');
+    }
+    if(!count){timeType=time.type;firstUs=time.us;}
+    if(time.type!==timeType) throw new Error('Use the same timestamp format throughout the recording.');
+    const elapsed=time.us-firstUs;
+    if(count){
+      const step=elapsed-previous;
+      if(step<=0) throw new Error('Timestamps must increase at line '+lineNumber+'.');
+      low=Math.min(low,step);high=Math.max(high,step);
+      delta[step]=(delta[step]||0)+1;
+    }
+    if(count===capacity){
+      capacity*=2;
+      t=grow(t);a=a.map(grow);
+    }
+    function grow(old){const next=new Float64Array(capacity);next.set(old);return next;}
+    t[count]=elapsed;previous=elapsed;
+    for(let j=0;j<3;j++) a[j][count]=Number(xyz[j])*factor;
+    count++;
+  }
+  let pending='';
+  while(true){
+    const {value,done}=await reader.read();
+    if(done) break;
+    const lines=(pending+value).split('\n');
+    pending=lines.pop();
+    for(const line of lines) readLine(line);
+    if(pending.length>1000000) throw new Error('The file has an unusually long line. Check its CSV format.');
+  }
+  if(pending) readLine(pending);
+  if(!shape||count<2) throw new Error('CSV needs timestamp, X, Y and Z columns and at least 8 seconds of samples.');
+  let fs=(count-1)*1e6/previous;
+  if(Math.abs(fs-Math.round(fs))<.00005) fs=Math.round(fs);
+  if(fs<9.99||fs>6400.1) throw new Error('Supported sampling rates are 10 to 6,400 Hz. Check whether the timestamp column is in seconds or labeled time_ms.');
+  const period=1e6/fs;
+  if(Math.max(Math.abs(low-period),Math.abs(high-period))>Math.max(2,period*.02)){
+    throw new Error('Sampling is uneven or samples are missing. The FFT requires regularly spaced timestamps.');
+  }
+  if(count<Math.round(fs*8)) throw new Error('Add enough samples for one 8-second FFT window.');
+  return {a:a.map(v=>v.slice(0,count)),t:t.slice(0,count),fs,delta,low,high,factor,timeType,firstUs};
+}
+function radix2Kernel(size){
+  const bits=Math.log2(size);
+  const reversed=new Uint32Array(size),cosine=new Float64Array(size/2),sine=new Float64Array(size/2);
+  for(let i=1;i<size;i++) reversed[i]=(reversed[i>>1]>>1)|((i&1)<<(bits-1));
+  for(let i=0;i<size/2;i++){
+    cosine[i]=Math.cos(2*Math.PI*i/size);
+    sine[i]=-Math.sin(2*Math.PI*i/size);
+  }
+  function transform(real,imag){
+    for(let width=2;width<=size;width*=2){
+      const half=width/2,step=size/width;
+      for(let start=0;start<size;start+=width) for(let j=0;j<half;j++){
+        const i=start+j,k=i+half,c=cosine[j*step],s=sine[j*step];
+        const r=real[k]*c-imag[k]*s,t=real[k]*s+imag[k]*c;
+        real[k]=real[i]-r;imag[k]=imag[i]-t;real[i]+=r;imag[i]+=t;
+      }
+    }
+  }
+  return {reversed,transform};
+}
+
+function spectrumTransform(size,length){
+  const hann=Float64Array.from({length},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(length-1)));
+  const gain=2/(mean(hann)*length);
+  const powerOfTwo=(size&(size-1))===0;
+  const padded=powerOfTwo?size:2**Math.ceil(Math.log2(2*size-1));
+  const {reversed,transform}=radix2Kernel(padded);
+  const real=new Float64Array(padded),imag=new Float64Array(padded);
+  if(powerOfTwo){
+    return (signal,offset,average,output)=>{
+      real.fill(0);imag.fill(0);
+      for(let i=0;i<length;i++) real[reversed[i]]=(signal[offset+i]-average)*hann[i];
+      transform(real,imag);
+      for(let k=0;k<output.length;k++) output[k]=Math.hypot(real[k],imag[k])*gain;
+    };
+  }
+
+  // Bluestein's FFT retains the example recordings' native 6,400-point frequency grid.
+  const chirpReal=new Float64Array(size),chirpImag=new Float64Array(size);
+  const kernelReal=new Float64Array(padded),kernelImag=new Float64Array(padded);
+  const inverseReal=new Float64Array(padded),inverseImag=new Float64Array(padded);
+  for(let i=0;i<size;i++){
+    const phase=Math.PI*((i*i)%(2*size))/size;
+    const c=Math.cos(phase),s=Math.sin(phase);
+    chirpReal[i]=c;chirpImag[i]=-s;
+    kernelReal[reversed[i]]=c;kernelImag[reversed[i]]=s;
+    if(i){
+      kernelReal[reversed[padded-i]]=c;
+      kernelImag[reversed[padded-i]]=s;
+    }
+  }
+  transform(kernelReal,kernelImag);
+  return (signal,offset,average,output)=>{
+    real.fill(0);imag.fill(0);
+    for(let i=0;i<length;i++){
+      const value=(signal[offset+i]-average)*hann[i],index=reversed[i];
+      real[index]=value*chirpReal[i];
+      imag[index]=value*chirpImag[i];
+    }
+    transform(real,imag);
+    for(let i=0;i<padded;i++){
+      const j=reversed[i];
+      inverseReal[j]=real[i]*kernelReal[i]-imag[i]*kernelImag[i];
+      inverseImag[j]=-(real[i]*kernelImag[i]+imag[i]*kernelReal[i]);
+    }
+    transform(inverseReal,inverseImag);
+    for(let k=0;k<output.length;k++) output[k]=Math.hypot(inverseReal[k],inverseImag[k])*(gain/padded);
+  };
+}
+
+function averageSelectedSpectrum(raw,starts,length,size,df,firstBin,lastBin){
+  if(!starts.length) throw new Error('No FFT windows were selected.');
+  const channels=raw.channels||raw.axes.map(({codes,levels})=>Float64Array.from(codes,code=>levels[code]/1e6));
+  const transform=spectrumTransform(size,length);
+  const power=channels.map(()=>new Float64Array(lastBin+1));
+  const output=new Float64Array(lastBin+1);
+  for(const start of starts){
+    for(let axis=0;axis<channels.length;axis++){
+      const samples=channels[axis];
+      let total=0;
+      for(let i=start;i<start+length;i++) total+=samples[i];
+      transform(samples,start,total/length,output);
+      for(let k=firstBin;k<=lastBin;k++) power[axis][k]+=output[k]**2;
+    }
+  }
+  return Array.from({length:lastBin-firstBin+1},(_,i)=>{
+    const k=firstBin+i,meanPower=power.map(axis=>axis[k]/starts.length);
+    return [k*df,Math.sqrt(meanPower.reduce((a,b)=>a+b,0)),...meanPower.map(Math.sqrt)];
+  });
+}
+function inspectMotion(a,start,length){
+  const averages=[0,0,0],sum=[0,0,0];
+  for(let j=0;j<3;j++){
+    for(let i=start;i<start+length;i++) averages[j]+=a[j][i];
+    averages[j]/=length;
+  }
+  let best=-1,peak=start;
+  for(let i=start;i<start+length;i++){
+    let sq=0;
+    for(let j=0;j<3;j++){const d=a[j][i]-averages[j];sum[j]+=d*d;sq+=d*d;}
+    if(sq>best){best=sq;peak=i;}
+  }
+  return {averages,rms:sum.map(s=>round6(Math.sqrt(s/length))),combined:round6(Math.sqrt(sum.reduce((x,y)=>x+y)/length)),peak:round6(Math.sqrt(best)),index:peak};
+}
+function analyze(record,model,fileName){
+  const {a,t,fs,delta,low,high,factor,timeType,firstUs}=record;
+  const count=t.length, duration=t[count-1]/1e6;
+  const length=Math.round(fs*8), step=Math.round(fs), size=2**Math.ceil(Math.log2(length)), df=fs/size;
+  const last=Math.min(Math.floor(395/df),size/2-1), first=Math.ceil(1/df);
+  const transform=spectrumTransform(size,length);
+  const axes=Array.from({length:3},()=>new Float64Array(last+1));
+  const power=axes.map(a=>new Float64Array(a.length)), combined=new Float64Array(last+1);
+  const nearLo=Math.ceil(.5/df),nearHi=Math.floor(2/df);
+  const stamp=i=>{
+    const us=t[i]+(timeType==='clock'?firstUs:Date.UTC(2000,0,1)*1000);
+    return new Date(Math.floor(us/1000)).toISOString().slice(0,19).replace('T',' ') + '.'+String((us%1e6+1e6)%1e6).padStart(6,'0');
+  };
+  const modes=model.filter(m=>Math.round(m[2]/df)+1<=last).map(m=>m.slice(0,6));
+  function prominence(s,k,amplitude){
+    const bins=[];
+    for(let i=nearLo;i<=nearHi;i++){
+      if(k-i>0) bins.push(s[k-i]);
+      if(k+i<=last) bins.push(s[k+i]);
+    }
+    return 20*Math.log10(Math.max(amplitude,1e-20)/Math.max(bins.length?median(bins):0,1e-20));
+  }
+  const total=1+Math.floor((count-length)/step);
+  const amplitudes=new Float32Array(total*modes.length),flags=new Uint8Array(amplitudes.length);
+  const modePeaks=modes.map(()=>({amplitude:-1,window:0,prominence:0,above:0,both:0}));
+  const peaks=[],windowMotion=[];
+  const heatTop=Math.min(300,last*df), heatRows=Math.max(1,Math.ceil((heatTop-1)*2)),heatCols=Math.ceil(total/6);
+  const heat=new Float32Array(heatRows*heatCols), maxBins=new Float64Array(heatRows);
+  const heatWidth=(heatTop-1)/heatRows;
+  for(let i=0;i<total;i++){
+    const start=i*step;
+    const stat=inspectMotion(a,start,length);
+    windowMotion.push([...stat.rms,stat.combined,stat.peak,stamp(stat.index)]);
+    for(let j=0;j<3;j++) transform(a[j],start,stat.averages[j],axes[j]);
+    const ax=[first,first,first];let best=first;
+    maxBins.fill(0);
+    for(let k=0;k<=last;k++){
+      let sq=0;
+      for(let j=0;j<3;j++){
+        const v=axes[j][k];power[j][k]+=v*v;sq+=v*v;
+        if(k>=first&&v>axes[j][ax[j]]) ax[j]=k;
+      }
+      combined[k]=Math.sqrt(sq);
+      if(k>=first&&combined[k]>combined[best]) best=k;
+      if(k>=first&&df*k<=heatTop){
+        const row=Math.max(0,Math.min(heatRows-1,Math.floor((df*k-1)/heatWidth)));
+        maxBins[row]=Math.max(maxBins[row],sq);
+      }
+    }
+    const center=start+Math.floor(length/2);
+    peaks.push([center,stamp(center),df*best,round6(combined[best]),prominence(combined,best,combined[best]),...ax.map(k=>df*k),...ax.map((k,j)=>round6(axes[j][k])),stamp(start),stamp(start+length-1)]);
+    modes.forEach((m,j)=>{
+      const k=Math.round(m[2]/df), amp=Math.max(...combined.slice(Math.max(1,k-1),k+2));
+      const prom=prominence(combined,k,amp), above=amp>m[5], both=above&&prom>=6;
+      const x=i*modes.length+j;
+      amplitudes[x]=amp;flags[x]=Number(above)+2*Number(prom>=6);
+      const best=modePeaks[j];
+      if(amp>best.amplitude){best.amplitude=amp;best.window=i;best.prominence=prom;}
+      best.above+=Number(above);best.both+=Number(both);
+    });
+    for(let row=0;row<heatRows;row++) heat[row*heatCols+Math.floor(i/6)]+=maxBins[row];
+    if(i%100===0) reportProgress('Analyzing frequency windows '+(i+1)+' of '+total+'…');
+  }
+  modes.forEach((m,j)=>{
+    const top=modePeaks[j],values=Array.from({length:total},(_,i)=>amplitudes[i*modes.length+j]).sort((a,b)=>a-b);
+    m.push(...[quantile(values,.5),quantile(values,.95),top.amplitude].map(round6),100*top.above/total,100*top.both/total,peaks[top.window][1],top.prominence);
+  });
+  const spectrum=[];
+  for(let k=0;k<=last;k++){
+    const sq=power.map(row=>row[k]/total);
+    combined[k]=Math.sqrt(sq.reduce((a,b)=>a+b));
+    if(k>=first) spectrum.push([k*df,combined[k],...sq.map(Math.sqrt)]);
+  }
+  const candidates=[];
+  let max=first;
+  for(let k=first;k<=last;k++){
+    if(combined[k]>combined[max]) max=k;
+    const prom=prominence(combined,k,combined[k]);
+    if(combined[k]>combined[k-1]&&combined[k]>=(combined[k+1]||0)&&prom>=6) candidates.push([df*k,combined[k],prom]);
+  }
+  const ranking=[];
+  for(const r of candidates.sort((a,b)=>b[1]-a[1])){
+    if(ranking.every(s=>Math.abs(s[0]-r[0])>=1)) ranking.push(r);
+    if(ranking.length===10) break;
+  }
+  const blocks=[],averages=[[],[],[]];
+  for(let i=0;i<count;i+=step){
+    const n=Math.min(step,count-i), b=inspectMotion(a,i,n);
+    blocks.push([i,stamp(i),n,...b.rms,b.combined,b.peak,stamp(b.index)]);
+    if(n===step) b.averages.forEach((v,j)=>averages[j].push(v));
+  }
+  const events=[];
+  for(const b of [...blocks].sort((a,b)=>b[7]-a[7])){
+    if(events.every(e=>Math.abs(b[0]-e[0])>=3*step)) events.push(b);
+    if(events.length===10) break;
+  }
+  for(let i=0;i<heat.length;i++){
+    const perColumn=Math.min(6,total-6*(i%heatCols));
+    heat[i]=10*Math.log10(Math.max(heat[i]/perColumn,1e-18));
+  }
+  const sorted=heat.slice().sort(), hmin=quantile(sorted,.08),hmax=Math.max(hmin+1,quantile(sorted,.997));
+  const colors=Uint8Array.from(heat,v=>Math.round(Math.min(1,Math.max(0,(v-hmin)/(hmax-hmin)))*255));
+  const data={fs,length,df,sourceUnits:factor===1?'m/s²':'g',inputTime:timeType,stepMin:low,stepMax:high,samples:count,start:stamp(0),end:stamp(count-1),duration,delta,
+    files:[fileName],notes:'Frequency Affect to Cell Pattern.txt',peaks,windowMotion,blocks,events,modes,ranking,largestBin:[df*max,combined[max],prominence(combined,max,combined[max])],spectrum,
+    rangeModes:{amplitude:bytes64(new Uint8Array(amplitudes.buffer)),flags:bytes64(flags)},
+    heat:{encoded:bytes64(colors),cols:heatCols,rows:heatRows,low:hmin.toFixed(1),high:hmax.toFixed(1),minFrequency:1,maxFrequency:heatTop}};
+  const raw={channels:a,times:t,baseline:averages.map(median)};
+  return {data,raw};
+}
+self.onmessage=async ({data})=>{
+  try{
+    if(data.rangeSpectrum){
+      const {raw,starts,length,size,df,firstBin,lastBin}=data.rangeSpectrum;
+      self.postMessage({spectrum:averageSelectedSpectrum(raw,starts,length,size,df,firstBin,lastBin)});
+      return;
+    }
+    const {file,units,model}=data;
+    reportProgress('Reading the CSV on this device…');
+    const record=await readRecording(file,units);
+    const result=analyze(record,model,file.name);
+    self.postMessage(result,[...result.raw.channels.map(a=>a.buffer),result.raw.times.buffer]);
+  }catch(error){self.postMessage({error:error.message||'Could not read CSV.'});}
+};
+</script>
+<script defer src="../assets/workspace.js"></script>
+<script defer src="../data/model.js"></script>
+<script defer src="../data/cfdReplayData.js"></script>
+<script defer src="../data/nih3t3CpmData.js"></script>
+<script defer src="../assets/report-engine.js"></script>
+</body>
+</html>
