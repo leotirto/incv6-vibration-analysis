@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="IncV6 Vibration Lab documentation, from importing acceleration to interpreting spectra, thresholds and replay.">
+  <meta name="theme-color" content="#f5f5ef">
+  <link rel="icon" href="data:,">
+  <title>Vibration analysis journal | IncV6 Vibration Lab</title>
+  <link rel="stylesheet" href="../assets/report.css">
+  <link rel="stylesheet" href="../assets/workspace.css">
+  <link rel="stylesheet" href="../assets/journal.css">
+</head>
+<body class="journal">
+  <a class="workspace-skip" href="#journal-main">Skip to journal</a>
+  <header class="workspace-topbar journal-topbar">
+    <div class="workspace-wrap workspace-topbar-inner">
+      <a class="workspace-brand" href="../"><span class="workspace-mark" aria-hidden="true"><i></i><i></i><i></i></span>IncV6 <span>Vibration Lab</span></a>
+      <nav class="workspace-global-nav" aria-label="Main navigation">
+        <a href="../">Home</a>
+        <a href="../data-analysis/">Data analysis</a>
+        <a href="../cell-vibration-simulation/">Simulation</a>
+        <a href="../fluid-pilots/">Fluid pilots</a>
+        <a href="../methods/">Thresholds &amp; methods</a>
+        <a href="./" aria-current="page">Journal</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="journal-main" tabindex="-1">
+    <div class="workspace-wrap journal-hero">
+      <div>
+        <p class="journal-label">Research journal &amp; user guide</p>
+        <h1>Vibration analysis in the IncV6 incubator</h1>
+        <p class="lead">Follow a recording from the accelerometer through the frequency analysis and into a labware replay. Use this guide to choose what to inspect and interpret what the website shows.</p>
+        <div class="journal-actions">
+          <a class="journal-primary" href="../data-analysis/">Open data analysis</a>
+          <a href="#workflow">Start with a CSV</a>
+        </div>
+      </div>
+      <dl class="journal-facts">
+        <div><dt>Built-in recordings</dt><dd><strong>3</strong><span>Original, later, and rotation tests</span></dd></div>
+        <div><dt>Analyzed windows</dt><dd><strong>5,555</strong><span>Across the three example runs</span></dd></div>
+        <div><dt>Labware reference modes</dt><dd><strong>131</strong><span>Across four well layouts</span></dd></div>
+      </dl>
+    </div>
+
+    <div class="workspace-wrap journal-layout">
+      <aside class="journal-contents">
+        <nav aria-label="Journal contents">
+          <h2>Contents</h2>
+          <a href="#summary">Scope and summary</a>
+          <a href="#workflow">CSV workflow</a>
+          <a href="#outputs">Charts and tables</a>
+          <a href="#method">Analysis and replay methods</a>
+          <a href="#results">Example results</a>
+          <a href="#validation">Verification and open items</a>
+          <a href="#references">References</a>
+        </nav>
+      </aside>
+
+      <article class="journal-article" aria-label="IncV6 research journal">
+        <section id="summary">
+          <h2>Scope and summary</h2>
+          <p>The IncV6 tool analyzes three-axis vibration recorded inside an automated cell culture incubator. It supports review of robot transport, set-down, and nest storage. The <strong>recorded acceleration</strong> describes what the sensor experienced. The <strong>labware threshold screen</strong> flags time windows for investigation. Replay illustrates how a chosen setup might respond.</p>
+        </section>
+
+        <section id="workflow">
+          <h2>Analyze your own CSV</h2>
+          <ol class="journal-steps">
+            <li>Open <strong>Data analysis</strong>, choose <strong>Upload CSV</strong>, and supply timestamp, X, Y, and Z columns with at least eight seconds of evenly spaced samples. Use elapsed seconds, a <code>time_ms</code> column, or ISO recorder times.</li>
+            <li>Choose <strong>Detect from headers</strong> or specify <strong>m/s²</strong> or <strong>g</strong>, then select <strong>Analyze CSV</strong>. Unlabeled acceleration columns are read as m/s² in automatic mode.</li>
+            <li>Enter a start and end in <strong>Analyze a time range</strong>. Apply the range to update the selected-window charts, tables, and average spectrum.</li>
+            <li>Choose <strong>Replay this time range</strong>. Match the Vibration Sentry placement from the four orientation pictures, then choose the segment, labware, and bead or cell scenario before pressing <strong>Play</strong>.</li>
+          </ol>
+          <p class="journal-note">The browser processes the CSV on your device. The selected range carries between Data analysis and Simulation when you use the workspace links in the same tab. Reloading clears an uploaded recording.</p>
+        </section>
+
+        <section id="outputs">
+          <h2>Charts and tables after upload</h2>
+          <p>In <strong>Data analysis</strong>, the range plots, range statistics, and average spectrum use windows centered inside the selected interval. The recording-wide timeline and shock list provide context.</p>
+          <div class="journal-table" role="region" aria-label="Charts after CSV upload" tabindex="0">
+            <table>
+              <caption>Five charts</caption>
+              <thead><tr><th scope="col">Chart</th><th scope="col">What it shows</th><th scope="col">Scope</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Time–frequency map</th><td>When particular frequencies were strong</td><td>Full recording</td></tr>
+                <tr><th scope="row">One-second vibration level</th><td>Combined X/Y/Z acceleration RMS over time</td><td>Full recording</td></tr>
+                <tr><th scope="row">Dominant frequency trend</th><td>Strongest FFT bin at each window center, combined or by axis</td><td>Selected range</td></tr>
+                <tr><th scope="row">Combined RMS trend</th><td>Changes in vibration level between analysis windows</td><td>Selected range</td></tr>
+                <tr><th scope="row">Average spectrum</th><td>Acceleration amplitude versus frequency, combined or by axis</td><td>Selected range</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="journal-table" role="region" aria-label="Tables after CSV upload" tabindex="0">
+            <table>
+              <caption>Seven tables</caption>
+              <thead><tr><th scope="col">Table</th><th scope="col">What it shows</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Most frequent dominant frequencies</th><td>Frequency, count, and share of selected windows</td></tr>
+                <tr><th scope="row">Vibration by sensor axis</th><td>Median, 95th percentile, and maximum RMS in the selected range</td></tr>
+                <tr><th scope="row">Labware threshold comparison</th><td>Targets, modeled thresholds, measured peak statistics, and percentages meeting each check</td></tr>
+                <tr><th scope="row">Strongest bin on each axis</th><td>Peak frequency and amplitude at the inspected window</td></tr>
+                <tr><th scope="row">Frequency by timestamp</th><td>Window center, combined frequency and peak amplitude, local prominence, and dominant frequency by axis</td></tr>
+                <tr><th scope="row">Strongest spectral peaks</th><td>Prominent frequencies in the average spectrum, with amplitude and prominence</td></tr>
+                <tr><th scope="row">Largest distinct shocks</th><td>Peak timestamps, peak acceleration, and RMS by axis across the recording</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>CSV downloads are available for the timestamp table, the selected windows, and labware comparisons. A selected interval needs at least one FFT window center for its range results.</p>
+        </section>
+
+        <section id="method">
+          <h2>How the analysis and replay work</h2>
+          <h3>Frequency and threshold screening</h3>
+          <p>The example recordings use eight-second Hann-windowed FFTs with one-second hops and 0.125 Hz bin spacing. Imported files use their inferred sampling rate. Each timestamp labels the center of a window. For each labware target, the screen compares the strongest measured peak in the nearest bin or either adjacent bin with the supplied acceleration threshold. <strong>Above threshold + 6 dB</strong> also requires the peak to stand at least 6 dB above the nearby spectral background.</p>
+          <h3>Orientation and liquid response</h3>
+          <p>The sensor-placement selection maps X and Y into the plate axes used for bead, cell, and estimated lateral wave motion. The wave estimate uses the lowest lateral modes for the chosen labware and fill. The separate OpenFOAM page shows two archived fluid cases, one circular 5 mL well under a nominal 60 Hz vertical drive and one rectangular 20 mL well driven by two seconds of recorded Y acceleration. The saved tracer paths follow the computed flow without particle feedback. NIH/3T3 is the only profile with archived CompuCell3D morphology.</p>
+        </section>
+
+        <section id="results">
+          <h2>Example from the original recording</h2>
+          <p>For the Greiner rectangular 1-well at <strong>116.6 Hz</strong>, the acceleration threshold is <strong>0.004087 m/s²</strong>. The original recording checks the 116.500, 116.625, and 116.750 Hz bins for this target.</p>
+          <dl class="journal-result">
+            <div><dt>Above the acceleration threshold</dt><dd><strong>3,442 of 3,488</strong><span>98.68% of windows</span></dd></div>
+            <div><dt>Above threshold and ≥6 dB prominent</dt><dd><strong>2,631 of 3,488</strong><span>75.43% of windows</span></dd></div>
+          </dl>
+          <p>The two percentages describe overlapping FFT windows. Every window in the three example recordings passed at least one supplied threshold for each geometry, so an above-threshold flag alone gives little indication of which interval warrants closest attention.</p>
+        </section>
+
+        <section id="validation">
+          <h2>Verification and open items</h2>
+          <p>An independent calculation reproduced 727,705 mode-window flags. The software audit exercised 1,363 replay configurations and checks. Reruns reproduced the exported OpenFOAM frames and the archived NIH/3T3 contours. These checks establish software behavior and reproducibility for the cases tested.</p>
+          <p>Bench observations showed circular rings at approximately 17 Hz and in a separate 60 Hz single-contact stage trial. Lengthwise bead bands appeared after the 20-cycle rectangular Y-axis trial. A follow-up comparison needs the loaded plate’s measured drive and synchronized imaging. The circular test needs a separate all-well-contact run, and the rectangular case needs the complete recorded 20-cycle sequence. Predictions of live-cell redistribution or attachment also require their own measurements.</p>
+        </section>
+
+        <section id="references">
+          <h2>References</h2>
+          <ul class="journal-references">
+            <li>Recording settings, model conventions, and the supplied labware mode tables. <a href="../methods/">Thresholds &amp; methods</a></li>
+            <li>Solver inputs, traces, and displayed measurements. <a href="../fluid-pilots/">OpenFOAM fluid pilots</a></li>
+            <li>Sensor calibration, axes, and recording behavior. <a href="https://convergenceinstruments.com/pdf/vibration_sentry_e_usersmanual.pdf">Vibration Sentry E manual</a></li>
+            <li>Project files and published application. <a href="https://github.com/leotirto/incv6-vibration-analysis">IncV6 GitHub repository</a></li>
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer class="workspace-footer">
+    <div class="workspace-wrap"><span>IncV6 Vibration Lab</span><a href="#journal-main">Back to top</a></div>
+  </footer>
+</body>
+</html>
