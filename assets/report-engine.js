@@ -552,7 +552,7 @@ const lifecycle=new AbortController();
 const recordings={
   original:{label:'Original test',description:'Three-axis vibration at the incubator hotel, with a frequency timeline and a comparison against the supplied labware model.'},
   later:{label:'Later recording',description:'A second vibration recording, with its own timeline, spectrum and comparison against the supplied labware model.'},
-  imported:{label:'Imported recording',description:'Acceleration, spectrum, time ranges and labware screening calculated from the CSV on this device.'},
+  imported:{label:'Imported recording',description:'Acceleration, spectrum, time ranges and labware screening calculated from the uploaded recording on this device.'},
   rotation:{label:'Rotation test',description:'Three-axis vibration during the rotation test, with apparent tilt estimates for blocks where acceleration is consistent with gravity.'}
 };
 const D=imported?imported.data:reportPayload('dataset-'+recordingKey);
@@ -728,7 +728,7 @@ if(recordingKey!=='original'){
 }
 by('windowCaption').textContent=datetime?'Window centers on '+recordingDate+'. Times are recorded clock times.':'Window centers. Clock labels represent elapsed time since the first sample.';
 if(imported){
-  by('acquisitionDetails').textContent='Inferred sample rate '+Number(fs.toFixed(4))+' Hz. Timestamp steps '+D.stepMin+' to '+D.stepMax+' microseconds. The CSV input unit was '+D.sourceUnits+'. Acceleration is shown in m/s'+String.fromCharCode(178)+'.';
+  by('acquisitionDetails').textContent='Inferred sample rate '+Number(fs.toFixed(4))+' Hz. Timestamp steps '+D.stepMin+' to '+D.stepMax+' microseconds. The input unit was '+D.sourceUnits+'. Acceleration is shown in m/s'+String.fromCharCode(178)+'.';
   by('fftText').textContent='Per-axis means removed. '+D.length.toLocaleString('en-US')+' samples per Hann-windowed FFT, about 8 seconds per window. The display bin grid is '+Number(D.df.toFixed(6))+' Hz after zero padding; physical resolution is governed by the 8-second window. The supported frequency band is '+Number(S[0][0].toFixed(3))+' to '+Number(S.at(-1)[0].toFixed(3))+' Hz.';
   by('theoryLead').textContent=M.length+' of 131 modeled frequencies are in the usable range for this recording. Each target requires the nearest bin and both neighboring bins within the analyzed band.';
   by('spectrumCaption').textContent='Quadratic mean across windows of equivalent sinusoidal peak amplitude. Click the spectrum to inspect a bin.';
@@ -1298,7 +1298,7 @@ const cultureReplay=mountCultureControls(()=>replayPlateLayouts[replayPlate.valu
 function updateReplayOrientation(){
   const status=by('replayOrientationStatus');
   if(!replayOrientation){
-    status.textContent='Choose a placement to enable replay for this CSV.';
+    status.textContent='Choose a placement to enable replay for this recording.';
     return;
   }
   const [x,y]=replayMounts[replayOrientation].map(axis=>(axis<0?'−':'+')+'XY'[Math.abs(axis)-1]);
@@ -2427,7 +2427,7 @@ importForm.addEventListener('submit',e=>{
   }
   try{worker=new Worker(url);}
   catch(error){finish('Could not start offline analysis in this browser.');return;}
-  worker.onerror=()=>finish('Could not analyze this CSV. Try opening the report in a current desktop browser.');
+  worker.onerror=()=>finish('Could not analyze this recording. Try opening the report in a current desktop browser.');
   worker.onmessage=({data})=>{
     if(data.progress){status.textContent=data.progress;return;}
     finish(data.error);
@@ -2442,7 +2442,8 @@ importForm.addEventListener('submit',e=>{
       orientationLink.dataset.viewAnchor='replayOrientation';
     }
     orientationLink.textContent='Set sensor orientation for replay';
-    status.replaceChildren(file.name+' · '+data.data.samples.toLocaleString('en-US')+' samples · '+Number(data.data.fs.toFixed(4))+' Hz · input '+data.data.sourceUnits+' · ',orientationLink);
+    const source=data.data.sourceSheet?file.name+' · sheet '+data.data.sourceSheet:file.name;
+    status.replaceChildren(source+' · '+data.data.samples.toLocaleString('en-US')+' samples · '+Number(data.data.fs.toFixed(4))+' Hz · input '+data.data.sourceUnits+' · ',orientationLink);
     workspace?.importReady();
   };
   worker.postMessage({file,units:by('importUnits').value,model});

@@ -34,16 +34,16 @@
     <p id="recordingHeading"></p>
     <span id="recordingTitle" hidden></span><span id="recordingDescription" hidden></span>
   </header>
-  <button type="button" class="workspace-upload-toggle" id="workspaceUploadToggle" aria-expanded="false" aria-controls="workspaceUpload">Upload CSV <span aria-hidden="true">+</span></button>
+  <button type="button" class="workspace-upload-toggle" id="workspaceUploadToggle" aria-expanded="false" aria-controls="workspaceUpload">Upload CSV or XLS <span aria-hidden="true">+</span></button>
   <div class="workspace-upload-inner" id="workspaceUpload" hidden>
 
 <form id="importForm" class="tools">
-<label for="importCsv">Raw acceleration CSV<input id="importCsv" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" required></label>
+<label for="importCsv">Raw acceleration file<input id="importCsv" type="file" accept=".csv,.xls,.tsv,.txt,text/csv,application/vnd.ms-excel,text/tab-separated-values" required></label>
 <label for="importUnits">Acceleration units<select id="importUnits"><option value="auto">Detect from headers</option><option value="si">m/s²</option><option value="g">g</option></select></label>
-<button type="submit" class="primary">Analyze CSV</button>
+<button type="submit" class="primary">Analyze recording</button>
 </form>
-<p class="fine">Use timestamp, X, Y and Z columns with at least 8 seconds of evenly spaced samples. Use ISO recorder timestamps, elapsed seconds, or a <code>time_ms</code> column. Headers without units are read as m/s².</p>
-<p class="fine">Files are processed in this tab. Use the workspace links to keep your CSV and range while switching tools. Reloading clears the upload.</p>
+<p class="fine">Select a CSV, Vibration Sentry XLS export, or Excel XLS workbook. Include timestamp, X, Y and Z columns with at least 8 seconds of evenly spaced samples. Use ISO recorder timestamps, Excel date and time cells, elapsed seconds, or a <code>time_ms</code> column.</p>
+<p class="fine">Files are processed in this tab. Use the workspace links to keep your recording and range while switching tools. Reloading clears the upload.</p>
 
 </div>
   <p class="workspace-status" id="importStatus" role="status" tabindex="-1"></p>
@@ -416,20 +416,26 @@ function fields(line,separator){
     }else if(c===separator&&!quoted){all.push(field.trim());field='';}
     else field+=c;
   }
-  if(quoted) throw new Error('Unexpected quote in CSV.');
+  if(quoted) throw new Error('Unexpected quote in the recording.');
   all.push(field.trim());return all;
+}
+function columnLayout(row){
+  const names=row.map(value=>String(value??'').trim().toLowerCase());
+  const axes=['x','y','z'].map(axis=>names.findIndex(name=>
+    new RegExp('^(?:(?:acceleration|accel)\\s+)?'+axis+'(?:$|[\\s_:(\\[\\-])').test(name)));
+  const time=names.findIndex(name=>/^(?:time(?:[\s_-]*stamp)?|elapsed|date)(?:$|[\s/_(\[:\-])/.test(name));
+  if(time<0||axes.some(index=>index<0)) return null;
+  const units=axes.map(index=>/(?:^|[\s_:([/-])g(?:$|[\s)\]])/.test(names[index])
+    ?'g':/(?:m\s*\/\s*s|m_s2)/.test(names[index])?'si':null);
+  if(units.includes('g')&&units.includes('si')) throw new Error('Use one acceleration unit across all three axes.');
+  const milliseconds=/(?:^|[\s_(\[])(?:ms|milliseconds)(?:$|[\s)\]])/.test(names[time]);
+  return {axes,time,units:units.find(Boolean),milliseconds};
 }
 function header(line){
   for(const delimiter of [',','\t',';']){
-    const names=fields(line,delimiter).map(s=>s.toLowerCase());
-    const axes=['x','y','z'].map(a=>names.findIndex(n=>new RegExp('^'+a+'(?:$|[\\s_:(\\[])').test(n)));
-    const time=names.findIndex(n=>/^(?:timestamp|time|elapsed|date)(?:$|[\s_:(\[])/.test(n));
-    if(time>=0&&axes.every(i=>i>=0)){
-      const units=axes.map(i=>/(^|[\s_:([])g(?:$|[\s)\]])/.test(names[i])?'g':/(?:m\s*\/\s*s|m_s2)/.test(names[i])?'si':null);
-      if(units.includes('g')&&units.includes('si')) throw new Error('Use one acceleration unit across all three axes.');
-      const millis=/(?:^|[\s_(])(?:ms|milliseconds)(?:$|[\s)])/i.test(names[time]);
-      return {delimiter, axes,time, units:units.find(Boolean)||'si',milliseconds:millis};
-    }
+    if(!line.includes(delimiter)) continue;
+    const layout=columnLayout(fields(line,delimiter));
+    if(layout) return {...layout,delimiter};
   }
   return null;
 }
@@ -448,33 +454,123 @@ function parseTime(value,milliseconds){
   if(h>23||min>59||s>59) return null;
   return {type:'clock',us:dates.get(key)+1e6*(h*3600+min*60+s)+Number((m[7]||'').padEnd(6,'0'))};
 }
-async function readRecording(file,requestedUnits){
-  const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader();
-  let capacity=16384,a=Array.from({length:3},()=>new Float64Array(capacity)),t=new Float64Array(capacity);
-  let lineNumber=0,count=0,shape=null,timeType=null,firstUs=0,previous=0,low=Infinity,high=0;
-  const delta={};
-  let factor=1;
+const EXCEL_READER='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+
+function fileEncoding(bytes){
+  if(bytes[0]===0xFF&&bytes[1]===0xFE) return 'utf-16le';
+  if(bytes[0]===0xFE&&bytes[1]===0xFF) return 'utf-16be';
+  // Some legacy exporters omit the BOM. Restrict detection to obvious UTF-16 text.
+  if(bytes[1]===0&&bytes[3]===0&&bytes[5]===0) return 'utf-16le';
+  if(bytes[0]===0&&bytes[2]===0&&bytes[4]===0) return 'utf-16be';
+  return 'utf-8';
+}
+function isWorkbook(bytes,encoding){
+  if([0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1].every((byte,index)=>bytes[index]===byte)) return true;
+  if(bytes[0]===0x09&&[0,2,4,8].includes(bytes[1])&&bytes[3]===0) return true;
+  if(bytes[0]===0x50&&bytes[1]===0x4B&&bytes[2]===3&&bytes[3]===4) return true;
+  const prefix=new TextDecoder(encoding).decode(bytes);
+  return /^\s*(?:<\?xml[^>]*>\s*)?(?:<\?mso-application[^>]*>\s*)?<(?:Workbook|!doctype\s+html|html|table)\b/i.test(prefix);
+}
+async function readDelimited(file,encoding,setLayout,addSample){
+  const reader=file.stream().pipeThrough(new TextDecoderStream(encoding)).getReader();
+  let layout=null,lineNumber=0,pending='';
   function readLine(line){
     lineNumber++;
     line=line.trim();
     if(!line) return;
-    if(!shape){
-      shape=header(line);
-      if(shape) factor=(requestedUnits==='auto'?shape.units:requestedUnits)==='g'?9.80665:1;
-      if(!shape&&lineNumber>=20) throw new Error('CSV needs a header with timestamp, X, Y and Z columns.');
+    if(!layout){
+      layout=header(line);
+      if(layout) setLayout(layout);
+      else if(lineNumber>=50) throw new Error('The file needs a header with timestamp, X, Y and Z columns.');
       return;
     }
-    const row=fields(line,shape.delimiter), time=parseTime(row[shape.time]||'',shape.milliseconds);
-    const xyz=shape.axes.map(j=>row[j]||'');
-    if(!time||!Number.isSafeInteger(time.us)||xyz.some(x=>!numeric(x)||!Number.isFinite(Number(x)*factor))){
-      throw new Error('Invalid timestamp or acceleration on line '+lineNumber+'.');
+    const row=fields(line,layout.delimiter);
+    addSample(parseTime(row[layout.time]??'',layout.milliseconds),layout.axes.map(index=>row[index]??''),'line '+lineNumber);
+  }
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done) break;
+      const lines=(pending+value).split(/\r\n|\n|\r(?!$)/);
+      pending=lines.pop();
+      for(const line of lines) readLine(line);
+      if(pending.length>1000000) throw new Error('The file has an unusually long line. Check the recording format.');
+    }
+    if(pending) readLine(pending);
+  }finally{
+    await reader.cancel();
+    reader.releaseLock();
+  }
+}
+function excelTime(cell,layout,date1904,excel){
+  if(cell?.t==='n'&&!layout.milliseconds&&cell.z&&excel.SSF.is_date(cell.z)){
+    // Keep the full serial precision. JavaScript Date would round sub-ms samples.
+    const serial=cell.v;
+    if(!date1904&&Math.floor(serial)===60) return null; // Excel's fictitious leap day.
+    const unixEpoch=date1904?24107:serial<60?25568:25569;
+    return {type:'clock',us:Math.round((serial-unixEpoch)*86400000000)};
+  }
+  return parseTime(String(cell?.v??'').trim(),layout.milliseconds);
+}
+async function readWorkbook(file,setLayout,addSample){
+  try{
+    if(!self.XLSX) importScripts(EXCEL_READER);
+  }catch{
+    throw new Error('Could not load the Excel reader. Reconnect and retry, or export the recording as CSV.');
+  }
+  const excel=self.XLSX;
+  let book;
+  try{
+    book=excel.read(await file.arrayBuffer(),{type:'array',dense:true,cellNF:true,cellText:false});
+  }catch{
+    throw new Error('Could not open this Excel file. Check that it is readable and is not password protected.');
+  }
+  const date1904=Boolean(book.Workbook?.WBProps?.date1904);
+  for(const name of book.SheetNames){
+    const sheet=book.Sheets[name];
+    if(!sheet?.['!ref']) continue;
+    const data=sheet['!data'];
+    const {s:start,e:end}=excel.utils.decode_range(sheet['!ref']);
+    function cell(row,column){
+      return data?data[row]?.[column]:sheet[excel.utils.encode_cell({r:row,c:column})];
+    }
+    for(let row=start.r;row<=Math.min(end.r,start.r+49);row++){
+      const layout=columnLayout(Array.from({length:end.c-start.c+1},(_,offset)=>cell(row,start.c+offset)?.v));
+      if(!layout) continue;
+      setLayout(layout);
+      for(let sample=row+1;sample<=end.r;sample++){
+        const timestamp=cell(sample,start.c+layout.time);
+        const values=layout.axes.map(index=>String(cell(sample,start.c+index)?.v??'').trim());
+        if((timestamp?.v??'')===''&&values.every(value=>value==='')) continue;
+        addSample(excelTime(timestamp,layout,date1904,excel),values,'row '+(sample+1)+' of sheet "'+name+'"');
+      }
+      return name;
+    }
+  }
+  throw new Error('No Excel worksheet has a header with timestamp, X, Y and Z columns.');
+}
+async function readRecording(file,requestedUnits){
+  const prefix=new Uint8Array(await file.slice(0,4096).arrayBuffer());
+  const encoding=fileEncoding(prefix);
+  let capacity=16384,a=Array.from({length:3},()=>new Float64Array(capacity)),t=new Float64Array(capacity);
+  let count=0,timeType=null,firstUs=0,previous=0,low=Infinity,high=0;
+  const delta={};
+  let factor=1;
+  function setLayout(layout){
+    const exportUnit=file.name.match(/Vibrosentry-Record_(g|ms_2)-/i)?.[1]?.toLowerCase();
+    const fallbackUnit=exportUnit==='g'?'g':'si';
+    factor=(requestedUnits==='auto'?(layout.units??fallbackUnit):requestedUnits)==='g'?9.80665:1;
+  }
+  function addSample(time,xyz,location){
+    if(!time||!Number.isSafeInteger(time.us)||xyz.some(value=>!numeric(value)||!Number.isFinite(Number(value)*factor))){
+      throw new Error('Invalid timestamp or acceleration at '+location+'.');
     }
     if(!count){timeType=time.type;firstUs=time.us;}
     if(time.type!==timeType) throw new Error('Use the same timestamp format throughout the recording.');
     const elapsed=time.us-firstUs;
     if(count){
       const step=elapsed-previous;
-      if(step<=0) throw new Error('Timestamps must increase at line '+lineNumber+'.');
+      if(step<=0) throw new Error('Timestamps must increase at '+location+'.');
       low=Math.min(low,step);high=Math.max(high,step);
       delta[step]=(delta[step]||0)+1;
     }
@@ -484,20 +580,13 @@ async function readRecording(file,requestedUnits){
     }
     function grow(old){const next=new Float64Array(capacity);next.set(old);return next;}
     t[count]=elapsed;previous=elapsed;
-    for(let j=0;j<3;j++) a[j][count]=Number(xyz[j])*factor;
+    for(let axis=0;axis<3;axis++) a[axis][count]=Number(xyz[axis])*factor;
     count++;
   }
-  let pending='';
-  while(true){
-    const {value,done}=await reader.read();
-    if(done) break;
-    const lines=(pending+value).split('\n');
-    pending=lines.pop();
-    for(const line of lines) readLine(line);
-    if(pending.length>1000000) throw new Error('The file has an unusually long line. Check its CSV format.');
-  }
-  if(pending) readLine(pending);
-  if(!shape||count<2) throw new Error('CSV needs timestamp, X, Y and Z columns and at least 8 seconds of samples.');
+  let sourceSheet=null;
+  if(isWorkbook(prefix,encoding)) sourceSheet=await readWorkbook(file,setLayout,addSample);
+  else await readDelimited(file,encoding,setLayout,addSample);
+  if(count<2) throw new Error('Supply timestamp, X, Y and Z columns and at least 8 seconds of samples.');
   let fs=(count-1)*1e6/previous;
   if(Math.abs(fs-Math.round(fs))<.00005) fs=Math.round(fs);
   if(fs<9.99||fs>6400.1) throw new Error('Supported sampling rates are 10 to 6,400 Hz. Check whether the timestamp column is in seconds or labeled time_ms.');
@@ -506,7 +595,7 @@ async function readRecording(file,requestedUnits){
     throw new Error('Sampling is uneven or samples are missing. The FFT requires regularly spaced timestamps.');
   }
   if(count<Math.round(fs*8)) throw new Error('Add enough samples for one 8-second FFT window.');
-  return {a:a.map(v=>v.slice(0,count)),t:t.slice(0,count),fs,delta,low,high,factor,timeType,firstUs};
+  return {a:a.map(values=>values.slice(0,count)),t:t.slice(0,count),fs,delta,low,high,factor,timeType,firstUs,sourceSheet};
 }
 function radix2Kernel(size){
   const bits=Math.log2(size);
@@ -729,11 +818,12 @@ self.onmessage=async ({data})=>{
       return;
     }
     const {file,units,model}=data;
-    reportProgress('Reading the CSV on this device…');
+    reportProgress('Reading the recording on this device…');
     const record=await readRecording(file,units);
     const result=analyze(record,model,file.name);
+    result.data.sourceSheet=record.sourceSheet;
     self.postMessage(result,[...result.raw.channels.map(a=>a.buffer),result.raw.times.buffer]);
-  }catch(error){self.postMessage({error:error.message||'Could not read CSV.'});}
+  }catch(error){self.postMessage({error:error.message||'Could not read the recording.'});}
 };
 </script>
 <script defer src="../assets/workspace.js"></script>

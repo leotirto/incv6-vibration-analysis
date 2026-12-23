@@ -66,20 +66,20 @@
         </section>
 
         <section id="workflow">
-          <h2>Analyze your own CSV</h2>
+          <h2>Analyze your own recording</h2>
           <ol class="journal-steps">
-            <li>Open <strong>Data analysis</strong>, choose <strong>Upload CSV</strong>, and supply timestamp, X, Y, and Z columns with at least eight seconds of evenly spaced samples. Use elapsed seconds, a <code>time_ms</code> column, or ISO recorder times.</li>
-            <li>Choose <strong>Detect from headers</strong> or specify <strong>m/s²</strong> or <strong>g</strong>, then select <strong>Analyze CSV</strong>. Unlabeled acceleration columns are read as m/s² in automatic mode.</li>
+            <li>Open <strong>Data analysis</strong>, choose <strong>Upload CSV or XLS</strong>, and select a recording with timestamp, X, Y, and Z columns and at least eight seconds of evenly spaced samples. Use ISO recorder times, Excel date and time cells, elapsed seconds, or a <code>time_ms</code> column.</li>
+            <li>Choose <strong>Detect from headers</strong> or specify <strong>m/s²</strong> or <strong>g</strong>, then select <strong>Analyze recording</strong>. Automatic mode uses the axis headers, then recognizes the Vibration Sentry export suffix. Other unlabeled acceleration columns are read as m/s².</li>
             <li>Enter a start and end in <strong>Analyze a time range</strong>. Apply the range to update the selected-window charts, tables, and average spectrum.</li>
             <li>Choose <strong>Replay this time range</strong>. Match the Vibration Sentry placement from the four orientation pictures, then choose the segment, labware, and bead or cell scenario before pressing <strong>Play</strong>.</li>
           </ol>
-          <p class="journal-note">The browser processes the CSV on your device. The selected range carries between Data analysis and Simulation when you use the workspace links in the same tab. Reloading clears an uploaded recording.</p>
+          <p class="journal-note">The browser processes your recording on your device. For Excel workbooks, the tool reads the first worksheet with recording columns and displays its name. A binary XLS workbook may need an internet connection to load the Excel reader. The selected range carries between Data analysis and Simulation when you use the workspace links in the same tab. Reloading clears an uploaded recording.</p>
         </section>
 
         <section id="outputs">
           <h2>Charts and tables after upload</h2>
           <p>In <strong>Data analysis</strong>, the range plots, range statistics, and average spectrum use windows centered inside the selected interval. The recording-wide timeline and shock list provide context.</p>
-          <div class="journal-table" role="region" aria-label="Charts after CSV upload" tabindex="0">
+          <div class="journal-table" role="region" aria-label="Charts after recording upload" tabindex="0">
             <table>
               <caption>Five charts</caption>
               <thead><tr><th scope="col">Chart</th><th scope="col">What it shows</th><th scope="col">Scope</th></tr></thead>
@@ -92,7 +92,7 @@
               </tbody>
             </table>
           </div>
-          <div class="journal-table" role="region" aria-label="Tables after CSV upload" tabindex="0">
+          <div class="journal-table" role="region" aria-label="Tables after recording upload" tabindex="0">
             <table>
               <caption>Seven tables</caption>
               <thead><tr><th scope="col">Table</th><th scope="col">What it shows</th></tr></thead>
